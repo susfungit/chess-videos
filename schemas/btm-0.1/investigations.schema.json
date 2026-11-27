@@ -1,0 +1,280 @@
+{
+  "$defs": {
+    "ContributingDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "immediate_cause",
+            "contributing_factor",
+            "speculative"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ply_index",
+        "role",
+        "explanation"
+      ],
+      "title": "ContributingDecision",
+      "type": "object"
+    },
+    "InvestigationDoc": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "default": "btm-0.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "kind": {
+          "const": "investigation",
+          "default": "investigation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "game_id": {
+          "title": "Game Id",
+          "type": "string"
+        },
+        "investigation_id": {
+          "title": "Investigation Id",
+          "type": "string"
+        },
+        "objective": {
+          "title": "Objective",
+          "type": "string"
+        },
+        "critical_ply": {
+          "title": "Critical Ply",
+          "type": "integer"
+        },
+        "positions_examined": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Positions Examined",
+          "type": "array"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/Observation"
+          },
+          "title": "Observations",
+          "type": "array"
+        },
+        "contributing_decisions": {
+          "items": {
+            "$ref": "#/$defs/ContributingDecision"
+          },
+          "title": "Contributing Decisions",
+          "type": "array"
+        },
+        "alternatives": {
+          "items": {
+            "$ref": "#/$defs/ProposedLine"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "confidence": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "limitations": {
+          "title": "Limitations",
+          "type": "string"
+        },
+        "lessons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Lessons",
+          "type": "array"
+        },
+        "recommended_visuals": {
+          "items": {
+            "$ref": "#/$defs/VisualSuggestion"
+          },
+          "title": "Recommended Visuals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "game_id",
+        "investigation_id",
+        "objective",
+        "critical_ply",
+        "positions_examined",
+        "observations",
+        "contributing_decisions",
+        "confidence",
+        "limitations"
+      ],
+      "title": "InvestigationDoc",
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "properties": {
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement",
+        "source"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "ProposedLine": {
+      "additionalProperties": false,
+      "description": "A continuation an agent proposes. Only lines that passed\nvalidate_variation (legal=True) may carry validated=True; unvalidated\nlines are discarded by the orchestrator.",
+      "properties": {
+        "from_ply": {
+          "title": "From Ply",
+          "type": "integer"
+        },
+        "uci_moves": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Uci Moves",
+          "type": "array"
+        },
+        "san_line": {
+          "items": {
+            "type": "string"
+          },
+          "title": "San Line",
+          "type": "array"
+        },
+        "end_eval": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Eval"
+        },
+        "purpose": {
+          "default": "",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "validated": {
+          "default": false,
+          "title": "Validated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "from_ply",
+        "uci_moves"
+      ],
+      "title": "ProposedLine",
+      "type": "object"
+    },
+    "VisualSuggestion": {
+      "additionalProperties": false,
+      "properties": {
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "highlight",
+            "arrow",
+            "heatmap",
+            "comparison"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "squares": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Squares",
+          "type": "array"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ply_index",
+        "kind"
+      ],
+      "title": "VisualSuggestion",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "investigations",
+      "default": "investigations",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "investigations": {
+      "items": {
+        "$ref": "#/$defs/InvestigationDoc"
+      },
+      "title": "Investigations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id",
+    "investigations"
+  ],
+  "title": "InvestigationsDoc",
+  "type": "object",
+  "$id": "btm-0.1/investigations.schema.json"
+}

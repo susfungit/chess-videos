@@ -1,0 +1,23 @@
+{
+  "audience": "intermediate",
+  "style": "educational",
+  "detail": "standard",
+  "word_budget": 1400,
+  "challenge_count": 3,
+  "variation_count": 2,
+  "evaluation_visibility": "selective",
+  "music": false,
+  "phase3": {
+    "parallel_universes": true,
+    "max_parallel_universe_scenes": 2,
+    "dual_commentators": true,
+    "max_discussions": 2,
+    "max_discussion_rounds": 2,
+    "chess_detective": true,
+    "max_investigations": 1,
+    "variation_explorer": true,
+    "advanced_visualizations": true,
+    "cinematic_transitions": true,
+    "max_agent_usd": 0.8
+  }
+}

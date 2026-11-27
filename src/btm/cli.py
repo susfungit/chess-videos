@@ -114,9 +114,20 @@ def _produce_rest(args, config, run, game, analysis, evidence, moments, variatio
     from btm.pipeline import run_script_stages
     from btm.providers.llm import LLMError
 
+    from btm.pipeline import run_phase3_stages
+
+    try:
+        variations, collaboration, investigations = run_phase3_stages(
+            run, game, analysis, evidence, moments, variations, config
+        )
+    except Exception as exc:
+        print(f"error (phase3 agents): {exc}", file=sys.stderr)
+        return 7
+
     try:
         narrative, commentary, report = run_script_stages(
-            run, game, analysis, evidence, moments, variations, config
+            run, game, analysis, evidence, moments, variations, config,
+            collaboration=collaboration, investigations=investigations,
         )
     except (ScriptError, LLMError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -140,6 +151,7 @@ def _produce_rest(args, config, run, game, analysis, evidence, moments, variatio
         storyboard, audio, timeline, media_report = run_media_stages(
             run, game, analysis, moments, variations, narrative, commentary, config,
             through=args.through, evidence=evidence,
+            collaboration=collaboration, investigations=investigations,
         )
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)

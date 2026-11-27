@@ -26,6 +26,26 @@ class AnthropicProvider:
         self.client = anthropic.Anthropic()  # credentials from the environment
         self.usage = LLMUsage()
 
+    def converse(self, task: str, system: str, messages: list[dict],
+                 context: dict | None = None) -> str:
+        try:
+            response = self.client.messages.create(
+                model=self.cfg.model,
+                max_tokens=self.cfg.max_output_tokens,
+                system=system,
+                messages=messages,
+            )
+        except anthropic.APIStatusError as exc:
+            raise LLMError(f"{task}: API error {exc.status_code}: {exc.message}") from exc
+        except anthropic.APIConnectionError as exc:
+            raise LLMError(f"{task}: connection error: {exc}") from exc
+        in_tok, out_tok = response.usage.input_tokens, response.usage.output_tokens
+        price_in, price_out = _PRICES.get(self.cfg.model, (10.0, 50.0))
+        self.usage.add(task, in_tok, out_tok, in_tok * price_in / 1e6 + out_tok * price_out / 1e6)
+        if response.stop_reason == "refusal":
+            raise LLMError(f"{task}: model refused ({getattr(response, 'stop_details', None)})")
+        return "".join(b.text for b in response.content if b.type == "text")
+
     def generate(
         self,
         task: str,

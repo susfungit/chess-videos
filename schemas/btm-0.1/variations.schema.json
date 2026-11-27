@@ -93,6 +93,16 @@
         "restore_fen": {
           "title": "Restore Fen",
           "type": "string"
+        },
+        "split_screen": {
+          "default": false,
+          "title": "Split Screen",
+          "type": "boolean"
+        },
+        "comparison_note": {
+          "default": "",
+          "title": "Comparison Note",
+          "type": "string"
         }
       },
       "required": [

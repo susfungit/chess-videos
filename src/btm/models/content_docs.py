@@ -56,6 +56,9 @@ def _coerce_lessons(v):
 class NarrativePayload(StrictModel):
     """What the LLM returns for the narrative pass."""
 
+    # Flexible narrative pattern (Phase 3): e.g. "the sacrifice", "the collapse",
+    # "the positional squeeze", "the great escape" - or any honest description.
+    narrative_category: str = ""
     theme: str
     hook_idea: str          # concept for the cold open, not final narration
     hook_ply: int           # the hook shows the position BEFORE this ply
@@ -134,6 +137,9 @@ class Clause(StrictModel):
 BeatKind = Literal[
     "hook", "intro", "move", "challenge_question", "challenge_reveal",
     "variation", "lessons", "outro",
+    # Phase 3
+    "discussion",     # dual-commentator dialogue at a position (speaker alex/sam per beat)
+    "detective",      # retrospective investigation narration
 ]
 
 
@@ -144,6 +150,9 @@ class Beat(StrictModel):
     plies: list[int] = Field(default_factory=list)   # mainline plies this beat covers
     variation_id: Optional[str] = None
     challenge_id: Optional[str] = None
+    discussion_id: Optional[str] = None       # Phase 3: dialogue grouping
+    investigation_id: Optional[str] = None    # Phase 3: detective segment
+    anchor_ply: Optional[int] = None          # Phase 3: position context for ply-less beats
     speaker: str = "narrator"
     clauses: list[Clause]
     claims: list[Claim] = Field(default_factory=list)
@@ -159,6 +168,47 @@ class BeatList(StrictModel):
     """LLM response wrapper for a batch of beats."""
 
     beats: list[Beat]
+
+
+# ---- lean generation schemas (the API rejects over-complex JSON schemas; the
+# ---- full Beat carries Phase 3 fields that generation tasks never need to
+# ---- produce - code sets them after conversion).
+
+class BeatDraft(StrictModel):
+    beat_id: str
+    kind: BeatKind
+    chapter_id: Optional[str] = None
+    plies: list[int] = Field(default_factory=list)
+    variation_id: Optional[str] = None
+    challenge_id: Optional[str] = None
+    speaker: str = "narrator"
+    clauses: list[Clause]
+    claims: list[Claim] = Field(default_factory=list)
+
+    def to_beat(self) -> "Beat":
+        return Beat(**self.model_dump())
+
+
+class DraftList(StrictModel):
+    beats: list[BeatDraft]
+
+
+class DialogueLine(StrictModel):
+    speaker: Literal["alex", "sam"]
+    text: str
+
+
+class DialogueList(StrictModel):
+    lines: list[DialogueLine]
+
+
+class DetectiveLine(StrictModel):
+    anchor_ply: int   # which examined position this line talks over
+    text: str
+
+
+class DetectiveList(StrictModel):
+    lines: list[DetectiveLine]
 
 
 class CommentaryDoc(Artifact):

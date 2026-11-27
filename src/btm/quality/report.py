@@ -94,7 +94,7 @@ def build_report(
     return ReportDoc(
         game_id=game.game_id, checks=checks, coverage_percent=pct,
         scene_count=len(storyboard.scenes),
-        variation_count=sum(1 for s in storyboard.scenes if s.type == "variation"),
+        variation_count=sum(1 for s in storyboard.scenes if s.type in ("variation", "parallel")),
         challenge_count=sum(1 for s in storyboard.scenes if s.type == "challenge"),
         total_words=commentary.total_words,
         duration_seconds=round(timeline.total_frames / timeline.fps, 2),

@@ -54,6 +54,17 @@ class LLMProvider(Protocol):
         """
         ...
 
+    def converse(
+        self,
+        task: str,
+        system: str,
+        messages: list[dict],
+        context: dict | None = None,
+    ) -> str:
+        """One conversational turn: full message history in, assistant text out.
+        Used by the Phase 3 agent runtime's tool loop."""
+        ...
+
 
 def get_llm_provider(cfg: LLMConfig) -> LLMProvider:
     if cfg.provider == "anthropic":

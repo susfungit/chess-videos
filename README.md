@@ -6,6 +6,21 @@ Turns a chess game (PGN) into a narrated, educational MP4 video: Stockfish
 analysis of every move, verified AI commentary, viewer challenges, alternative
 variations, an animated board, synchronized narration, subtitles and chapters.
 
+Phase 3 adds the signature experience (all off by default; enable via
+`presets/phase3-demo.json` or `phase3.*` config): **Parallel Universes**
+split-screen (actual game vs. alternative on two independent boards, real game
+state untouchable), **Alex & Sam dual commentators** (independent bounded
+tool-using investigations, evidence-based collaboration, distinct voices,
+speaker-tagged subtitles), **Chess Detective** retrospective investigations
+with rewind scenes, a **Variation Explorer** that curates teachable lines, 20
+shared structured chess tools with budgets and execution traces, king-danger
+heatmaps and maneuver routes, narrative categories, scene fades and signature
+sound cues. Run the demo preset:
+
+```bash
+btm produce --pgn fixtures/opera.pgn --preset phase3-demo --through video --max-usd 2
+```
+
 Phase 2 adds: tactical pattern detection (forks, skewers, discovered attacks,
 pins, defensive resources) with automatic on-board visualization, a progressive
 evaluation timeline with a spoiler-free full reveal in the closing summary,

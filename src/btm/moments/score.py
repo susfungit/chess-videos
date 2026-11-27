@@ -218,6 +218,16 @@ def score_moments(
     )
 
 
+def _phase_of_challenge(game: GameDoc, ply_index: int) -> str:
+    npm_fen = game.plies[ply_index].fen_before.split()[0]
+    queens = npm_fen.lower().count("q")
+    if ply_index < 16:
+        return "opening"
+    if queens == 0:
+        return "endgame"
+    return "middlegame"
+
+
 def _select_challenges(
     game: GameDoc,
     analysis: AnalysisDoc,
@@ -271,11 +281,25 @@ def _select_challenges(
             qtype = "only_defense" if pa.eval_before.pov_win_prob(white) < 50 else "find_best_move"
         else:
             qtype = "find_best_move"
+        phase = _phase_of_challenge(game, pa.ply_index)
+        if qtype in ("find_mate", "find_combination"):
+            category = "calculation"
+        elif qtype == "only_defense":
+            category = "defensive thinking"
+        elif phase == "opening":
+            category = "opening understanding"
+        elif phase == "endgame":
+            category = "endgame technique"
+        elif "tactical_sacrifice" in pa.tags or ply.is_capture or ply.is_check:
+            category = "tactical awareness"
+        else:
+            category = "strategic planning"
         chosen.append(
             Challenge(
                 challenge_id=f"ch_{len(chosen) + 1}",
                 ply_index=pa.ply_index,
                 question_type=qtype,
+                category=category,
                 answer_uci=ply.uci,
                 answer_san=ply.san,
                 acceptable_uci=[c.uci for c in acceptable],

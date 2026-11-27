@@ -21,8 +21,17 @@ def synthesize_commentary(
     names_path: Path | None = None,
     progress=None,
 ) -> AudioDoc:
-    provider = get_tts_provider(config.tts)
     names = load_name_dictionary(names_path)
+    # One provider per distinct voice so dual commentary caches independently.
+    providers: dict[str, object] = {}
+
+    def provider_for(speaker: str):
+        voice = config.tts.voice_for(speaker)
+        if voice not in providers:
+            cfg = config.tts.model_copy(deep=True)
+            cfg.voice = voice
+            providers[voice] = get_tts_provider(cfg)
+        return providers[voice]
     narration_dir = run_dir / "audio" / "narration"
     narration_dir.mkdir(parents=True, exist_ok=True)
 
@@ -35,7 +44,7 @@ def synthesize_commentary(
     ]
     for n, (beat, idx, clause) in enumerate(speakable):
         spoken = expand_for_speech(clause.text, names)
-        cached_path, n_samples = synthesize_cached(provider, spoken, cache_dir)
+        cached_path, n_samples = synthesize_cached(provider_for(beat.speaker), spoken, cache_dir)
         clip_id = f"{beat.beat_id}_c{idx}"
         local = narration_dir / f"{clip_id}.wav"
         if not local.exists() or local.stat().st_size != cached_path.stat().st_size:

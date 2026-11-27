@@ -1,0 +1,112 @@
+{
+  "$defs": {
+    "TraceEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "title": "Agent",
+          "type": "string"
+        },
+        "rounds": {
+          "title": "Rounds",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "engine_searches": {
+          "title": "Engine Searches",
+          "type": "integer"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "number"
+        },
+        "terminated": {
+          "title": "Terminated",
+          "type": "string"
+        },
+        "events": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "agent",
+        "rounds",
+        "tool_calls",
+        "engine_searches",
+        "seconds",
+        "terminated"
+      ],
+      "title": "TraceEntry",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "agent_traces",
+      "default": "agent_traces",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "agents": {
+      "items": {
+        "$ref": "#/$defs/TraceEntry"
+      },
+      "title": "Agents",
+      "type": "array"
+    },
+    "tool_trace": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Tool Trace",
+      "type": "array"
+    },
+    "input_tokens": {
+      "default": 0,
+      "title": "Input Tokens",
+      "type": "integer"
+    },
+    "output_tokens": {
+      "default": 0,
+      "title": "Output Tokens",
+      "type": "integer"
+    },
+    "cost_usd": {
+      "default": 0.0,
+      "title": "Cost Usd",
+      "type": "number"
+    },
+    "limits_hit": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limits Hit",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id"
+  ],
+  "title": "AgentTracesDoc",
+  "type": "object",
+  "$id": "btm-0.1/agent_traces.schema.json"
+}

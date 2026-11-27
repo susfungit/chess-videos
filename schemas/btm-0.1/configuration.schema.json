@@ -1,5 +1,38 @@
 {
   "$defs": {
+    "AgentBudget": {
+      "additionalProperties": false,
+      "description": "Bounds for one agentic investigation (Phase 3).",
+      "properties": {
+        "max_rounds": {
+          "default": 6,
+          "title": "Max Rounds",
+          "type": "integer"
+        },
+        "max_tool_calls": {
+          "default": 12,
+          "title": "Max Tool Calls",
+          "type": "integer"
+        },
+        "max_engine_searches": {
+          "default": 8,
+          "title": "Max Engine Searches",
+          "type": "integer"
+        },
+        "engine_depth": {
+          "default": 16,
+          "title": "Engine Depth",
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "default": 300.0,
+          "title": "Timeout Seconds",
+          "type": "number"
+        }
+      },
+      "title": "AgentBudget",
+      "type": "object"
+    },
     "ClassificationThresholds": {
       "additionalProperties": false,
       "description": "Win-probability loss bands, in percentage points (mover perspective).",
@@ -164,6 +197,77 @@
       "title": "LLMConfig",
       "type": "object"
     },
+    "Phase3Config": {
+      "additionalProperties": false,
+      "description": "Signature features. Everything defaults OFF so Phase 1/2 productions\nare byte-for-byte unaffected unless explicitly enabled.",
+      "properties": {
+        "parallel_universes": {
+          "default": false,
+          "title": "Parallel Universes",
+          "type": "boolean"
+        },
+        "max_parallel_universe_scenes": {
+          "default": 2,
+          "title": "Max Parallel Universe Scenes",
+          "type": "integer"
+        },
+        "parallel_actual_plies": {
+          "default": 2,
+          "title": "Parallel Actual Plies",
+          "type": "integer"
+        },
+        "dual_commentators": {
+          "default": false,
+          "title": "Dual Commentators",
+          "type": "boolean"
+        },
+        "max_discussions": {
+          "default": 2,
+          "title": "Max Discussions",
+          "type": "integer"
+        },
+        "max_discussion_rounds": {
+          "default": 2,
+          "title": "Max Discussion Rounds",
+          "type": "integer"
+        },
+        "chess_detective": {
+          "default": false,
+          "title": "Chess Detective",
+          "type": "boolean"
+        },
+        "max_investigations": {
+          "default": 1,
+          "title": "Max Investigations",
+          "type": "integer"
+        },
+        "variation_explorer": {
+          "default": false,
+          "title": "Variation Explorer",
+          "type": "boolean"
+        },
+        "advanced_visualizations": {
+          "default": false,
+          "title": "Advanced Visualizations",
+          "type": "boolean"
+        },
+        "cinematic_transitions": {
+          "default": false,
+          "title": "Cinematic Transitions",
+          "type": "boolean"
+        },
+        "agent_budget": {
+          "$ref": "#/$defs/AgentBudget"
+        },
+        "max_agent_usd": {
+          "default": 0.5,
+          "title": "Max Agent Usd",
+          "type": "number"
+        }
+      },
+      "title": "Phase3Config",
+      "type": "object"
+    },
     "TTSConfig": {
       "additionalProperties": false,
       "properties": {
@@ -185,6 +289,13 @@
           "default": "+0%",
           "title": "Rate",
           "type": "string"
+        },
+        "speaker_voices": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Speaker Voices",
+          "type": "object"
         }
       },
       "title": "TTSConfig",
@@ -310,6 +421,9 @@
       "default": 6.0,
       "title": "Challenge Hold Seconds",
       "type": "number"
+    },
+    "phase3": {
+      "$ref": "#/$defs/Phase3Config"
     },
     "engine": {
       "$ref": "#/$defs/EngineConfig"

@@ -34,6 +34,17 @@ def _tick(sample_rate: int = SAMPLE_RATE) -> np.ndarray:
     return (sig * (10 ** (TICK_DB / 20)) * 32767).astype(np.int32)
 
 
+def _chime(sample_rate: int = SAMPLE_RATE) -> np.ndarray:
+    """A soft two-note synthetic chime (original asset, -28 dBFS)."""
+    n = int(0.5 * sample_rate)
+    t = np.arange(n) / sample_rate
+    sig = (np.sin(2 * np.pi * 660 * t) * np.exp(-t * 7)
+           + 0.6 * np.sin(2 * np.pi * 880 * t) * np.exp(-np.maximum(t - 0.12, 0) * 7)
+           * (t > 0.12))
+    sig /= np.max(np.abs(sig)) or 1.0
+    return (sig * (10 ** (-28.0 / 20)) * 32767).astype(np.int32)
+
+
 def build_mix(timeline: TimelineDoc, run_dir: Path, out_path: Path) -> Path:
     spf = SAMPLE_RATE // timeline.fps
     master = np.zeros(timeline.total_samples, dtype=np.int32)
@@ -44,13 +55,18 @@ def build_mix(timeline: TimelineDoc, run_dir: Path, out_path: Path) -> Path:
         master[clip.start_sample:clip.start_sample + n] += data[:n].astype(np.int32)
 
     tick = _tick()
+    chime = _chime()
     for ev in timeline.events:
-        if ev.type != "play_move":
+        if ev.type == "play_move":
+            sound = tick
+        elif ev.type in ("reveal_answer", "split_start"):
+            sound = chime  # subtle emphasis for reveals and signature transitions
+        else:
             continue
         start = ev.frame * spf
-        n = min(len(tick), timeline.total_samples - start)
+        n = min(len(sound), timeline.total_samples - start)
         if n > 0:
-            master[start:start + n] += tick[:n]
+            master[start:start + n] += sound[:n]
 
     clipped = np.clip(master, -32768, 32767).astype(np.int16)
     raw = out_path.with_suffix(".raw.wav")
@@ -67,9 +83,11 @@ def build_mix(timeline: TimelineDoc, run_dir: Path, out_path: Path) -> Path:
 
 def _loudnorm(src: Path, dst: Path) -> None:
     """Two-pass loudnorm to -16 LUFS integrated, -1.0 dBTP."""
+    # TP target -1.5 leaves headroom so the DELIVERED true peak stays <= -1.0
+    # after AAC encoding (codecs can add up to ~0.5 dB of overshoot).
     measure = subprocess.run(
         ["ffmpeg", "-hide_banner", "-i", str(src), "-af",
-         "loudnorm=I=-16:TP=-1.0:LRA=11:print_format=json", "-f", "null", "-"],
+         "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
         capture_output=True, text=True,
     )
     stats = None
@@ -79,11 +97,11 @@ def _loudnorm(src: Path, dst: Path) -> None:
     except json.JSONDecodeError:
         pass
     if stats:
-        af = ("loudnorm=I=-16:TP=-1.0:LRA=11:linear=true"
+        af = ("loudnorm=I=-16:TP=-1.5:LRA=11:linear=true"
               f":measured_I={stats['input_i']}:measured_TP={stats['input_tp']}"
               f":measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}")
     else:
-        af = "loudnorm=I=-16:TP=-1.0:LRA=11"
+        af = "loudnorm=I=-16:TP=-1.5:LRA=11"
     result = subprocess.run(
         ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src),
          "-af", af, "-ar", str(SAMPLE_RATE), "-sample_fmt", "s16", str(dst)],

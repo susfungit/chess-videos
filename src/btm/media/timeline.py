@@ -43,6 +43,7 @@ def compile_timeline(
     clip_map = {(c.beat_id, c.clause_index): c for c in audio.clips}
 
     gap_beat = int(0.30 * SAMPLE_RATE)
+    gap_speaker = int(0.45 * SAMPLE_RATE)
     gap_reveal = int(0.60 * SAMPLE_RATE)
     scene_tail = int(0.50 * SAMPLE_RATE)
     mate_tail = int(1.60 * SAMPLE_RATE)
@@ -71,12 +72,15 @@ def compile_timeline(
             if ev.type == "hold" and ev.anchor is not None:
                 holds_by_beat[ev.anchor.beat_id] = float(ev.params.get("seconds", 6.0))
 
+        prev_speaker: str | None = None
         for bi, beat_id in enumerate(scene.beat_ids):
             beat = beats.get(beat_id)
             if beat is None:
                 raise TimelineError(f"{scene.scene_id}: unknown beat {beat_id}")
             if bi > 0:
-                cursor += gap_beat
+                cursor += gap_speaker if (prev_speaker is not None
+                                          and beat.speaker != prev_speaker) else gap_beat
+            prev_speaker = beat.speaker
             if beat.kind == "challenge_reveal":
                 cursor += gap_reveal
             for idx in range(len(beat.clauses)):
@@ -89,9 +93,12 @@ def compile_timeline(
                 clause_times[(beat_id, idx)] = (start, cursor)
                 placed.append(PlacedClip(clip_id=clip.clip_id, path=clip.path,
                                          start_sample=start, n_samples=clip.n_samples))
+                cap_text = clip.text.strip()
+                if beat.speaker not in ("", "narrator"):
+                    cap_text = f"{beat.speaker.upper()}: {cap_text}"
                 captions.append(Caption(start_frame=frame(start),
                                         end_frame=max(frame(cursor), frame(start) + fps // 2),
-                                        text=clip.text.strip()))
+                                        text=cap_text))
             if beat_id in holds_by_beat:
                 cursor += int(holds_by_beat[beat_id] * SAMPLE_RATE)
 

@@ -57,6 +57,50 @@ class TTSConfig(StrictModel):
     provider: Literal["edge", "fake"] = "edge"
     voice: str = "en-US-AndrewNeural"
     rate: str = "+0%"
+    # Per-speaker voices (Phase 3 dual commentary). "narrator" falls back to
+    # `voice`; unknown speakers fall back to the narrator voice.
+    speaker_voices: dict[str, str] = Field(default_factory=lambda: {
+        "alex": "en-US-GuyNeural",
+        "sam": "en-US-AriaNeural",
+    })
+
+    def voice_for(self, speaker: str) -> str:
+        if speaker in ("", "narrator"):
+            return self.voice
+        return self.speaker_voices.get(speaker, self.voice)
+
+
+class AgentBudget(StrictModel):
+    """Bounds for one agentic investigation (Phase 3)."""
+
+    max_rounds: int = 6            # LLM round-trips (tool call or final answer each)
+    max_tool_calls: int = 12
+    max_engine_searches: int = 8
+    engine_depth: int = 16
+    timeout_seconds: float = 300.0
+
+
+class Phase3Config(StrictModel):
+    """Signature features. Everything defaults OFF so Phase 1/2 productions
+    are byte-for-byte unaffected unless explicitly enabled."""
+
+    parallel_universes: bool = False
+    max_parallel_universe_scenes: int = 2
+    parallel_actual_plies: int = 2     # actual-game moves previewed on the left board
+    dual_commentators: bool = False
+    max_discussions: int = 2
+    max_discussion_rounds: int = 2     # investigate -> review cycles per position
+    chess_detective: bool = False
+    max_investigations: int = 1
+    variation_explorer: bool = False
+    advanced_visualizations: bool = False
+    cinematic_transitions: bool = False
+    agent_budget: AgentBudget = Field(default_factory=AgentBudget)
+    max_agent_usd: float = 0.5         # cap for ALL Phase 3 agent LLM calls combined
+
+    @property
+    def any_agents(self) -> bool:
+        return self.dual_commentators or self.chess_detective or self.variation_explorer
 
 
 class VideoConfig(StrictModel):
@@ -79,6 +123,7 @@ class ProductionConfig(StrictModel):
     music: bool = False
     language: str = "en"
     challenge_hold_seconds: float = 6.0
+    phase3: Phase3Config = Field(default_factory=Phase3Config)
     engine: EngineConfig = Field(default_factory=EngineConfig)
     thresholds: ClassificationThresholds = Field(default_factory=ClassificationThresholds)
     importance: ImportanceConfig = Field(default_factory=ImportanceConfig)

@@ -11,9 +11,20 @@ from btm import SCHEMA_VERSION
 from btm.config import ProductionConfig
 from btm.models import AnalysisDoc, EvidenceDoc, GameDoc, MomentsDoc, VariationsDoc
 from btm.models.content_docs import CheckReport, CommentaryDoc, HistoricalFactsDoc, NarrativeDoc
+from btm.models.agent_docs import (
+    AgentTracesDoc,
+    CollaborationDoc,
+    ExplorerDoc,
+    InvestigationsDoc,
+)
 from btm.models.media_docs import AudioDoc, ReportDoc, StoryboardDoc, TimelineDoc
 
 _CONTRACTS = {
+    # Phase 3
+    "collaboration": CollaborationDoc,
+    "investigations": InvestigationsDoc,
+    "explorer": ExplorerDoc,
+    "agent_traces": AgentTracesDoc,
     "configuration": ProductionConfig,
     "game": GameDoc,
     "analysis": AnalysisDoc,

@@ -1,0 +1,315 @@
+{
+  "$defs": {
+    "Challenge_": {
+      "additionalProperties": false,
+      "properties": {
+        "point": {
+          "title": "Point",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "requested_check": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requested Check"
+        }
+      },
+      "required": [
+        "point",
+        "reason"
+      ],
+      "title": "Challenge_",
+      "type": "object"
+    },
+    "CommentatorFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "speaker": {
+          "enum": [
+            "alex",
+            "sam"
+          ],
+          "title": "Speaker",
+          "type": "string"
+        },
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "stance": {
+          "title": "Stance",
+          "type": "string"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/Observation"
+          },
+          "title": "Observations",
+          "type": "array"
+        },
+        "proposed_lines": {
+          "items": {
+            "$ref": "#/$defs/ProposedLine"
+          },
+          "title": "Proposed Lines",
+          "type": "array"
+        },
+        "confidence": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "speaker",
+        "ply_index",
+        "stance",
+        "observations"
+      ],
+      "title": "CommentatorFinding",
+      "type": "object"
+    },
+    "CommentatorReview": {
+      "additionalProperties": false,
+      "properties": {
+        "speaker": {
+          "enum": [
+            "alex",
+            "sam"
+          ],
+          "title": "Speaker",
+          "type": "string"
+        },
+        "agreements": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Agreements",
+          "type": "array"
+        },
+        "challenges": {
+          "items": {
+            "$ref": "#/$defs/Challenge_"
+          },
+          "title": "Challenges",
+          "type": "array"
+        },
+        "verdict": {
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "speaker",
+        "verdict"
+      ],
+      "title": "CommentatorReview",
+      "type": "object"
+    },
+    "Discussion": {
+      "additionalProperties": false,
+      "properties": {
+        "discussion_id": {
+          "title": "Discussion Id",
+          "type": "string"
+        },
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "finding_alex": {
+          "$ref": "#/$defs/CommentatorFinding"
+        },
+        "finding_sam": {
+          "$ref": "#/$defs/CommentatorFinding"
+        },
+        "review_alex": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommentatorReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "review_sam": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommentatorReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "resolution": {
+          "$ref": "#/$defs/Resolution"
+        }
+      },
+      "required": [
+        "discussion_id",
+        "ply_index",
+        "finding_alex",
+        "finding_sam"
+      ],
+      "title": "Discussion",
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "properties": {
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement",
+        "source"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "ProposedLine": {
+      "additionalProperties": false,
+      "description": "A continuation an agent proposes. Only lines that passed\nvalidate_variation (legal=True) may carry validated=True; unvalidated\nlines are discarded by the orchestrator.",
+      "properties": {
+        "from_ply": {
+          "title": "From Ply",
+          "type": "integer"
+        },
+        "uci_moves": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Uci Moves",
+          "type": "array"
+        },
+        "san_line": {
+          "items": {
+            "type": "string"
+          },
+          "title": "San Line",
+          "type": "array"
+        },
+        "end_eval": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Eval"
+        },
+        "purpose": {
+          "default": "",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "validated": {
+          "default": false,
+          "title": "Validated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "from_ply",
+        "uci_moves"
+      ],
+      "title": "ProposedLine",
+      "type": "object"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "properties": {
+        "agreed_points": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Agreed Points",
+          "type": "array"
+        },
+        "engine_findings": {
+          "items": {
+            "$ref": "#/$defs/Observation"
+          },
+          "title": "Engine Findings",
+          "type": "array"
+        },
+        "unresolved": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unresolved",
+          "type": "array"
+        }
+      },
+      "title": "Resolution",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "collaboration",
+      "default": "collaboration",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "discussions": {
+      "items": {
+        "$ref": "#/$defs/Discussion"
+      },
+      "title": "Discussions",
+      "type": "array"
+    },
+    "limits_hit": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limits Hit",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id",
+    "discussions"
+  ],
+  "title": "CollaborationDoc",
+  "type": "object",
+  "$id": "btm-0.1/collaboration.schema.json"
+}

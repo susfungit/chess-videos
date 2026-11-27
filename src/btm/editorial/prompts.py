@@ -132,6 +132,11 @@ FULL MOVE LIST WITH ENGINE ANALYSIS:
 KEY MOMENTS (by importance): {key}
 
 TASK: produce the narrative plan.
+- narrative_category: the game's central story pattern in 2-5 words, chosen to fit
+  the evidence (examples: the sacrifice, the comeback, the collapse, the positional
+  squeeze, the great escape, the opening trap, the missed opportunity, the battle
+  for initiative, the endgame masterpiece - or your own honest description).
+  Never manufacture drama the analysis does not support.
 - theme: one sentence refining the requested theme to fit what actually happened.
 - hook_idea: a cold open concept. hook_ply: the mainline ply whose BEFORE-position the hook shows \
 (pick a dramatic key moment; do not spoil its answer in the hook idea).
@@ -249,8 +254,61 @@ OUTPUT RULES:
 - WORD DISCIPLINE (strict): a routine move beat is 12-25 words; an important move 35-60; only the single
   most critical moment of the chapter may reach 90. Challenges: question 25-40 words, reveal 50-90.
   Variations: 50-90 words. Exceeding the chapter budget is a verification failure - count as you write.
+- COVERAGE IS ABSOLUTE: every ply of this chapter appears in exactly one beat. A long forced
+  sequence (perpetual-style checks, forced recaptures) may be compressed ONLY into consecutive
+  two-ply beats with one short sentence each ("check", "and again") - never by skipping plies.
 {challenge_rule}{var_rule}
 - beat_id: short unique strings (renumbered later). speaker: "narrator"."""
+
+
+# ------------------------------------------------------------------ phase 3
+
+def dialogue_user_prompt(game: GameDoc, analysis: AnalysisDoc, discussion,
+                         config: ProductionConfig) -> str:
+    ply = discussion.ply_index
+    return f"""Turn a verified analytical discussion between two commentators into natural
+spoken dialogue for the video. The position on screen is BEFORE {ply_label(game, ply)}
+(ply {ply}).
+
+{audience_style(config)}
+
+THE VERIFIED DISCUSSION (the only material you may use):
+{discussion.model_dump_json(indent=1)}
+
+OUTPUT: 3-6 dialogue lines, alternating speakers, each line:
+- speaker: "alex" or "sam" (match whose point it voices)
+- text: natural speech, 12-40 words. Alex is energetic and
+  tactical; Sam is calm and positional. Real colleagues, not a script-reading
+  pair: they may agree, build on each other, or push back - exactly as the
+  discussion's resolution records. If the resolution lists unresolved points,
+  the dialogue acknowledges the disagreement honestly (e.g. "we'll agree to
+  disagree") rather than faking a winner.
+- Only name moves that appear in the discussion (candidates, proposed lines)
+  or the actual move {game.plies[ply].san}. Do not reveal that {game.plies[ply].san}
+  is what will actually be played.
+- End on a natural hand-back to the game.
+Every statement must stay within the discussion's verified content."""
+
+
+def detective_user_prompt(game: GameDoc, investigation, config: ProductionConfig) -> str:
+    return f"""Narrate a Chess Detective segment: a retrospective investigation the viewer
+watches as the board rewinds to earlier positions.
+
+{audience_style(config)}
+
+THE VERIFIED INVESTIGATION (the only material you may use):
+{investigation.model_dump_json(indent=1)}
+
+OUTPUT: 3-5 narration lines, each:
+- anchor_ply: the ply_index of the position that line talks over (from
+  positions_examined / contributing_decisions)
+- text: 15-45 words. Structure: (1) pose the question from the
+  objective, (2) walk the earlier evidence in chronological order, (3) verdict:
+  immediate cause vs contributing factors, honestly reflecting the
+  investigation's confidence and limitations. Speculative points must sound
+  speculative ("may have", "perhaps"). Never claim to know what the player thought.
+- Only name moves that appear in the investigation or the mainline moves at the
+  plies being discussed. (The Director stages the rewind visuals.)"""
 
 
 # ------------------------------------------------------------------ rewrite
