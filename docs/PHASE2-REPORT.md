@@ -82,13 +82,20 @@ inputs, failed documents are repaired from disk instead of regenerated, and
 repair mode permits many small targeted rewrites. The repaired p2 Opera script
 then passed for **$0.11** more, and the film rendered READY.
 
-Phase 2 incremental total: **$0.84**. Project total: **≈ $3.61**.
+The second demo (Sindarov-Gukesh, user-approved) generated a fresh p2 script
+that passed verification first time: **$0.62**, film READY (10.2 min, 73
+beats, 120/120 moves, 18/18 scene boards verified).
 
-Outstanding (needs explicit approval): the second Phase 2 demo (Sindarov-
-Gukesh) requires a fresh p2 script because Phase 2 scoring legitimately
-changed its key moments and variations: estimated **≈ $0.55** with
-`claude-sonnet-5-5` (its run's $1 cap, $0.58 already consumed, correctly
-refused it).
+Phase 2 incremental total: **$1.46**. Project total: **≈ $4.23**.
+
+## Step 12 outcome
+
+Both demonstration videos rendered READY with every Phase 2 feature active
+and no game-specific code:
+- `productions/opera-phase2/output/final_video.mp4` - 7.6 min, Opera Game.
+- `productions/sindarov-phase2/output/final_video.mp4` - 10.2 min,
+  Sindarov-Gukesh WCC 2026 game 3 (120 half-moves, unfinished result,
+  user-supplied PGN).
 
 ## Known limitations / remaining defects
 
