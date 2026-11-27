@@ -1,0 +1,262 @@
+"""Frame production: walk the timeline's events and emit raw RGB frames.
+
+The renderer is a deterministic state machine over the timeline. It also
+records the board position at each scene end for the quality report.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Iterator
+
+import chess
+
+from btm.config import ProductionConfig
+from btm.media.board import SQ, FrameComposer, ease, ensure_piece_images, square_xy, AMBER, ACCENT_BLUE
+from btm.models import GameDoc
+from btm.models.media_docs import StoryboardDoc, TimelineDoc
+
+ANIM_FRAMES = 12
+CARD_SECONDS = 4.5
+EVAL_SECONDS = 4.0
+
+
+class Renderer:
+    def __init__(self, timeline: TimelineDoc, storyboard: StoryboardDoc, game: GameDoc,
+                 config: ProductionConfig, assets_cache: Path):
+        self.tl = timeline
+        self.game = game
+        self.config = config
+        self.scenes = {s.scene_id: s for s in storyboard.scenes}
+        self.spans = {s.scene_id: s for s in timeline.scenes}
+        headers = game.headers
+        pieces = ensure_piece_images(assets_cache, SQ)
+        event_line = " · ".join(
+            x for x in (headers.get("Event", ""), headers.get("Date", "").split(".")[0])
+            if x and x.strip("?."))
+        self.composer = FrameComposer(config.video.width, config.video.height, pieces,
+                                      headers.get("White", "White"), headers.get("Black", "Black"),
+                                      event_line)
+        self.events_by_frame: dict[int, list] = {}
+        for ev in timeline.events:
+            self.events_by_frame.setdefault(ev.frame, []).append(ev)
+        self.scene_end_fens: dict[str, str] = {}  # recorded during iteration (game lane)
+        self._scene_ends = {s.end_frame - 1: s.scene_id for s in timeline.scenes}
+
+        # mutable state
+        self.board = chess.Board(game.setup_fen)
+        self.var_board: chess.Board | None = None
+        self.lane = "game"
+        self.anims: list[dict] = []
+        self.overlays: list[dict] = []
+        self.trail: tuple[int, int] | None = None
+        self.history_plies: list[int] = []
+        self.label: tuple[str, tuple] | None = None
+        self.card: dict | None = None
+        self.card_until = -1
+        self.countdown: tuple[int, float] | None = None  # (start_frame, seconds)
+        self.eval_until = -1
+        self.eval_text: str | None = None
+        self.captions = sorted(timeline.captions, key=lambda c: c.start_frame)
+        self._cap_idx = 0
+        self._mat_dirty = True
+        self._mat_cache: tuple[int, dict[str, int]] = (0, {})
+
+    # ---------------------------------------------------------------- events
+    def _apply_event(self, ev, frame: int) -> None:
+        fps = self.tl.fps
+        p = ev.params
+        if ev.type == "scene_start":
+            scene = self.scenes[ev.scene_id]
+            self.overlays = []
+            self.anims = []
+            self.countdown = None
+            if scene.type == "variation":
+                self.lane = "variation"
+                self.var_board = chess.Board(scene.entry_fen)
+                self.label = ("WHAT IF?", AMBER)
+            else:
+                self.lane = "game"
+                self.var_board = None
+                self.board = chess.Board(scene.entry_fen)
+                self.trail = None
+                if scene.type == "challenge":
+                    num = (scene.challenge_id or "ch").split("_")[-1]
+                    self.label = (f"CHALLENGE {num}", AMBER)
+                elif scene.type in ("moves", "intro"):
+                    self.label = ("GAME", ACCENT_BLUE)
+                else:
+                    self.label = None
+                if scene.type in ("hook", "intro"):
+                    self.history_plies = []
+                # Moves/challenge scenes continue the running history: rebuild it
+                # from the ply before the scene's first move for continuity.
+            if scene.type in ("moves", "challenge"):
+                first_ply = self._first_ply_of_scene(scene)
+                if first_ply is not None:
+                    self.history_plies = list(range(first_ply))
+        elif ev.type == "play_move":
+            target = self.var_board if ev.lane == "variation" else self.board
+            if target is None:
+                return
+            move = chess.Move.from_uci(str(p["uci"]))
+            self._start_anim(target, move, frame)
+            target.push(move)
+            if ev.lane == "game" and "ply" in p:
+                self.history_plies.append(int(p["ply"]))
+            self.trail = (move.from_square, move.to_square)
+        elif ev.type == "restore_board":
+            self.lane = "game"
+            self.var_board = None
+            self.anims = []
+            self.overlays = []
+            self.trail = None
+            self.label = ("GAME", ACCENT_BLUE)
+        elif ev.type == "highlight":
+            self.overlays.append({"type": "highlight", **p})
+        elif ev.type == "show_arrow":
+            self.overlays.append({"type": "arrow", **p})
+        elif ev.type == "clear_overlays":
+            self.overlays = []
+        elif ev.type == "label":
+            if p.get("style") == "whatif":
+                self.label = ("WHAT IF?", AMBER)
+        elif ev.type == "countdown":
+            self.countdown = (frame, float(p.get("seconds", 6.0)))
+        elif ev.type == "reveal_answer":
+            self.countdown = None
+            scene = self.scenes[ev.scene_id]
+            if scene.type == "challenge":
+                num = (scene.challenge_id or "ch").split("_")[-1]
+                self.label = (f"CHALLENGE {num} - ANSWER", AMBER)
+        elif ev.type == "reveal_eval":
+            self.eval_text = str(p.get("text", "")) or None
+            self.eval_until = frame + int(EVAL_SECONDS * fps)
+        elif ev.type == "show_card":
+            self.card = dict(p)
+            span = self.spans[ev.scene_id]
+            self.card_until = min(frame + int(CARD_SECONDS * fps), span.end_frame)
+
+    def _first_ply_of_scene(self, scene) -> int | None:
+        plies = [int(e.params["ply"]) for e in scene.events
+                 if e.type == "play_move" and e.lane == "game" and "ply" in e.params]
+        return min(plies) if plies else None
+
+    def _start_anim(self, board: chess.Board, move: chess.Move, frame: int) -> None:
+        movers: list[tuple[str, tuple, tuple]] = []
+        vanish: list[tuple[str, int]] = []
+        piece = board.piece_at(move.from_square)
+        if piece is None:
+            return
+        if board.is_castling(move):
+            king_sym = piece.symbol()
+            wing_king = chess.square_file(move.to_square) > chess.square_file(move.from_square)
+            rank = chess.square_rank(move.from_square)
+            rook_from = chess.square(7 if wing_king else 0, rank)
+            rook_to = chess.square(5 if wing_king else 3, rank)
+            rook = board.piece_at(rook_from)
+            movers.append((king_sym, square_xy(move.from_square), square_xy(move.to_square)))
+            if rook:
+                movers.append((rook.symbol(), square_xy(rook_from), square_xy(rook_to)))
+        else:
+            if board.is_en_passant(move):
+                victim_sq = move.to_square + (-8 if piece.color == chess.WHITE else 8)
+                victim = board.piece_at(victim_sq)
+                if victim:
+                    vanish.append((victim.symbol(), victim_sq))
+            elif board.is_capture(move):
+                victim = board.piece_at(move.to_square)
+                if victim:
+                    vanish.append((victim.symbol(), move.to_square))
+            movers.append((piece.symbol(), square_xy(move.from_square), square_xy(move.to_square)))
+        self.anims.append({"start": frame, "movers": movers, "vanish": vanish,
+                           "dests": {m[2] for m in movers}})
+
+    # ---------------------------------------------------------------- frames
+    def _caption_at(self, frame: int) -> str | None:
+        while (self._cap_idx < len(self.captions)
+               and self.captions[self._cap_idx].end_frame <= frame):
+            self._cap_idx += 1
+        if (self._cap_idx < len(self.captions)
+                and self.captions[self._cap_idx].start_frame <= frame):
+            return self.captions[self._cap_idx].text
+        return None
+
+    def _material_and_captured(self, board: chess.Board) -> tuple[int, dict[str, int]]:
+        from btm.engine.analyze import material_balance
+
+        start = chess.Board(self.game.setup_fen)
+        captured: dict[str, int] = {}
+        for sym in "PNBRQpnbrq":
+            diff = len(_squares(start, sym)) - len(_squares(board, sym))
+            if diff > 0:
+                captured[sym] = diff
+        return material_balance(board), captured
+
+    def frames(self) -> Iterator[bytes]:
+        fps = self.tl.fps
+        for frame in range(self.tl.total_frames):
+            for ev in self.events_by_frame.get(frame, []):
+                self._apply_event(ev, frame)
+                if ev.type in ("scene_start", "play_move", "restore_board"):
+                    self._mat_dirty = True
+
+            display = self.var_board if (self.lane == "variation" and self.var_board) else self.board
+            self.anims = [a for a in self.anims if frame < a["start"] + ANIM_FRAMES]
+
+            piece_map = {sq: pc.symbol() for sq, pc in display.piece_map().items()}
+            moving: list[tuple[str, float, float]] = []
+            for anim in self.anims:
+                t = ease(min(1.0, (frame - anim["start"] + 1) / ANIM_FRAMES))
+                for sym, (x1, y1), (x2, y2) in anim["movers"]:
+                    dest_sq = _xy_square(x2, y2)
+                    piece_map.pop(dest_sq, None)
+                    moving.append((sym, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t))
+                if t < 0.8:
+                    for sym, sq in anim["vanish"]:
+                        piece_map[sq] = sym
+
+            history = [self.game.plies[p].san for p in self.history_plies]
+            if self._mat_dirty:
+                self._mat_cache = self._material_and_captured(display)
+                self._mat_dirty = False
+            material, captured = self._mat_cache
+
+            countdown = None
+            if self.countdown is not None:
+                start, secs = self.countdown
+                remaining = secs - (frame - start) / fps
+                if remaining > 0:
+                    countdown = (remaining, secs)
+
+            img = self.composer.compose(
+                piece_map=piece_map,
+                moving=moving,
+                overlays=self.overlays,
+                trail=self.trail,
+                history=history,
+                material=material,
+                captured=captured,
+                caption=self._caption_at(frame),
+                label=self.label,
+                hidden_from=None,
+                card=self.card if frame < self.card_until else None,
+                countdown=countdown,
+                eval_text=self.eval_text if frame < self.eval_until else None,
+                variation_border=self.lane == "variation",
+            )
+            if frame in self._scene_ends:
+                self.scene_end_fens[self._scene_ends[frame]] = self.board.fen()
+            yield img.tobytes()
+
+
+def _squares(board: chess.Board, sym: str) -> list[int]:
+    piece = chess.Piece.from_symbol(sym)
+    return list(board.pieces(piece.piece_type, piece.color))
+
+
+def _xy_square(x: float, y: float) -> int:
+    from btm.media.board import BOARD_X, BOARD_Y
+
+    file_idx = int(round((x - BOARD_X) / SQ))
+    rank_idx = 7 - int(round((y - BOARD_Y) / SQ))
+    return chess.square(file_idx, rank_idx)

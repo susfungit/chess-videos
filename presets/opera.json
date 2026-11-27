@@ -1,0 +1,13 @@
+{
+  "audience": "beginner",
+  "style": "educational",
+  "detail": "standard",
+  "target_minutes": 8.5,
+  "word_budget": 1250,
+  "challenge_count": 3,
+  "variation_count": 2,
+  "theme": "the power of development, initiative and attacking an unprepared king",
+  "evaluation_visibility": "selective",
+  "music": false,
+  "historical_facts_path": "fixtures/opera_history.json"
+}

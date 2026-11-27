@@ -1,0 +1,229 @@
+"""Commentary pass: chapter-batched beat generation, normalization, and the
+verify -> targeted-rewrite loop."""
+from __future__ import annotations
+
+import json
+
+from btm.config import ProductionConfig
+from btm.editorial.prompts import (
+    PROMPT_VERSION,
+    SYSTEM_BASE,
+    chapter_user_prompt,
+    framing_user_prompt,
+    rewrite_user_prompt,
+)
+from btm.editorial.verify import verify_commentary
+from btm.models import AnalysisDoc, EvidenceDoc, GameDoc, MomentsDoc, VariationsDoc
+from btm.models.content_docs import (
+    Beat,
+    BeatList,
+    CheckReport,
+    CommentaryDoc,
+    Cue,
+    CueParams,
+    HistoricalFactsDoc,
+    NarrativeDoc,
+)
+from btm.providers.llm import LLMError, LLMProvider
+
+_FRAMING_RESERVE_FRACTION = 0.2
+_MAX_REWRITE_ROUNDS = 3
+
+
+class ScriptError(RuntimeError):
+    """Verification still failing after the rewrite budget."""
+
+    def __init__(self, report: CheckReport, doc: CommentaryDoc | None = None):
+        self.report = report
+        self.doc = doc
+        lines = "\n".join(f"  [{c.check_id}] {c.beat_id or '-'}: {c.message}" for c in report.failures)
+        super().__init__(f"commentary failed verification:\n{lines}")
+
+
+def _chapter_budgets(narrative: NarrativeDoc, moments: MomentsDoc, total_budget: int) -> dict[str, int]:
+    framing = int(total_budget * _FRAMING_RESERVE_FRACTION)
+    remaining = total_budget - framing
+    imp = {i.ply_index: i.score for i in moments.importances}
+    weights = {
+        ch.chapter_id: sum(0.2 + imp.get(p, 0.0) for p in range(ch.start_ply, ch.end_ply + 1))
+        for ch in narrative.chapters
+    }
+    total_w = sum(weights.values()) or 1.0
+    return {"__framing__": framing,
+            **{cid: max(60, int(remaining * w / total_w)) for cid, w in weights.items()}}
+
+
+def _normalize(beats: list[Beat], game: GameDoc, variations: VariationsDoc) -> list[Beat]:
+    """Deterministic repairs that are not editorial judgments: ordering and
+    missing move cues."""
+    # Ensure every covered ply has a play_move cue; insert at a sensible clause.
+    for beat in beats:
+        if beat.kind not in ("move", "challenge_reveal") or not beat.clauses:
+            continue
+        cued = {c.cue.params.ply for c in beat.clauses if c.cue and c.cue.type == "play_move"}
+        missing = [p for p in beat.plies if p not in cued]
+        for k, ply in enumerate(missing):
+            idx = min(k, len(beat.clauses) - 1)
+            clause = beat.clauses[idx]
+            if clause.cue is None:
+                clause.cue = Cue(type="play_move", params=CueParams(ply=ply))
+            else:
+                beat.clauses.insert(
+                    idx + 1, type(clause)(text="", cue=Cue(type="play_move", params=CueParams(ply=ply)))
+                )
+
+    # Order: hook, intro, body (by ply, with variations before their anchor and
+    # challenge questions before reveals), lessons, outro.
+    def sort_key(pos_beat: tuple[int, Beat]):
+        pos, beat = pos_beat
+        kind_rank = {"hook": 0, "intro": 1, "lessons": 3, "outro": 4}
+        if beat.kind in kind_rank:
+            return (kind_rank[beat.kind], 0, 0, pos)
+        if beat.plies:
+            return (2, min(beat.plies), 1, pos)
+        if beat.kind == "variation" and beat.variation_id:
+            line = next((l for l in variations.lines if l.variation_id == beat.variation_id), None)
+            anchor = line.anchor_ply if line else 10_000
+            return (2, anchor, 0, pos)
+        if beat.kind == "challenge_question":
+            # The reveal beat carries the ply; find it among the other beats.
+            return (2, _challenge_ply(beats, beat), 0, pos)
+        return (2, 10_000, 2, pos)
+
+    ordered = [b for _, b in sorted(enumerate(beats), key=sort_key)]
+    for n, beat in enumerate(ordered, start=1):
+        beat.beat_id = f"b{n:03d}"
+    return ordered
+
+
+def _challenge_ply(beats: list[Beat], question: Beat) -> int:
+    for b in beats:
+        if b.kind == "challenge_reveal" and b.challenge_id == question.challenge_id and b.plies:
+            return min(b.plies)
+    return 10_000
+
+
+def generate_commentary(
+    game: GameDoc,
+    analysis: AnalysisDoc,
+    evidence: EvidenceDoc,
+    moments: MomentsDoc,
+    variations: VariationsDoc,
+    narrative: NarrativeDoc,
+    facts: HistoricalFactsDoc | None,
+    config: ProductionConfig,
+    llm: LLMProvider,
+    log=lambda msg: None,
+) -> tuple[CommentaryDoc, CheckReport]:
+    budgets = _chapter_budgets(narrative, moments, config.word_budget)
+
+    framing_ctx = {"game": game, "narrative": narrative, "facts": facts, "moments": moments}
+    framing = llm.generate(
+        "framing", SYSTEM_BASE,
+        framing_user_prompt(game, analysis, narrative, facts, len(moments.challenges),
+                            config, budgets["__framing__"]),
+        BeatList, context=framing_ctx,
+    )
+    log(f"framing: {len(framing.beats)} beats")
+
+    beats: list[Beat] = list(framing.beats)
+    for chapter in narrative.chapters:
+        ch_vars = [l for l in variations.lines if chapter.start_ply <= l.anchor_ply <= chapter.end_ply]
+        ch_chal = [c for c in moments.challenges if chapter.start_ply <= c.ply_index <= chapter.end_ply]
+        ctx = {"game": game, "analysis": analysis, "evidence": evidence, "chapter": chapter,
+               "variations": ch_vars, "challenges": ch_chal, "narrative": narrative}
+        result = llm.generate(
+            f"chapter:{chapter.chapter_id}", SYSTEM_BASE,
+            chapter_user_prompt(game, analysis, evidence, chapter, ch_vars, ch_chal,
+                                narrative, config, budgets[chapter.chapter_id]),
+            BeatList, context=ctx,
+        )
+        log(f"chapter {chapter.chapter_id} ({chapter.title}): {len(result.beats)} beats")
+        beats.extend(result.beats)
+
+    beats = _normalize(beats, game, variations)
+    doc = CommentaryDoc(
+        game_id=game.game_id, beats=beats,
+        model=getattr(getattr(llm, "cfg", None), "model", "unknown"),
+        prompt_version=PROMPT_VERSION,
+        total_words=sum(b.word_count() for b in beats),
+    )
+
+    report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config)
+    rounds = 0
+    while not report.ok and rounds < _MAX_REWRITE_ROUNDS:
+        rounds += 1
+        by_beat: dict[str, list[str]] = {}
+        doc_level: list[str] = []
+        for c in report.failures:
+            if c.beat_id:
+                by_beat.setdefault(c.beat_id, []).append(f"[{c.check_id}] {c.message}")
+            else:
+                doc_level.append(f"[{c.check_id}] {c.message}")
+        if len(by_beat) > max(6, len(doc.beats) // 3):
+            # Systemic failure - per-beat rewrites would burn budget without
+            # fixing the root cause. Stop and report.
+            raise ScriptError(report, doc)
+        if not by_beat:
+            break  # only doc-level failures remain; rewriting beats won't help
+        log(f"verification round {rounds}: rewriting {len(by_beat)} beats "
+            f"({sum(len(v) for v in by_beat.values())} failures)")
+        for beat_id, errors in by_beat.items():
+            beat = doc.beat_by_id(beat_id)
+            if beat is None:
+                continue
+            fixed = llm.generate(
+                "rewrite_beat", SYSTEM_BASE,
+                rewrite_user_prompt(game, analysis, evidence,
+                                    json.dumps(beat.model_dump(), indent=2), errors, config),
+                Beat, context={"beat": beat, "errors": errors, "game": game, "evidence": evidence},
+            )
+            fixed.beat_id = beat.beat_id
+            fixed.kind = beat.kind
+            idx = doc.beats.index(beat)
+            doc.beats[idx] = fixed
+        doc.beats = _normalize(doc.beats, game, variations)
+        doc.total_words = sum(b.word_count() for b in doc.beats)
+        report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config)
+
+    # Budget-only trimming: shorten the longest beats, leave the rest intact.
+    trim_rounds = 0
+    while (not report.ok and trim_rounds < 2
+           and all(c.check_id == "budget" for c in report.failures)):
+        trim_rounds += 1
+        target_total = int(config.word_budget * 1.05)
+        cut_needed = doc.total_words - target_total
+        candidates = sorted(
+            (b for b in doc.beats if b.kind in ("move", "variation", "challenge_reveal", "intro", "hook")),
+            key=lambda b: b.word_count(), reverse=True,
+        )
+        to_trim: list[Beat] = []
+        for b in candidates:
+            if cut_needed <= 0:
+                break
+            reducible = max(0, b.word_count() - 20)
+            if reducible > 10:
+                to_trim.append(b)
+                cut_needed -= int(reducible * 0.45)
+        log(f"trim round {trim_rounds}: shortening {len(to_trim)} beats "
+            f"({doc.total_words} words, target {target_total})")
+        for beat in to_trim:
+            target = max(18, int(beat.word_count() * 0.55))
+            fixed = llm.generate(
+                "rewrite_beat", SYSTEM_BASE,
+                rewrite_user_prompt(game, analysis, evidence,
+                                    json.dumps(beat.model_dump(), indent=2),
+                                    [f"too long: shorten this beat to at most {target} words; keep the "
+                                     "cues, keep only the claims your shorter text still makes"],
+                                    config),
+                Beat, context={"beat": beat, "errors": ["too long"], "game": game, "evidence": evidence},
+            )
+            fixed.beat_id, fixed.kind = beat.beat_id, beat.kind
+            doc.beats[doc.beats.index(beat)] = fixed
+        doc.beats = _normalize(doc.beats, game, variations)
+        doc.total_words = sum(b.word_count() for b in doc.beats)
+        report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config)
+
+    if not report.ok:
+        raise ScriptError(report, doc)
+    return doc, report

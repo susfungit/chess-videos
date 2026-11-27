@@ -1,0 +1,10 @@
+{
+  "audience": "intermediate",
+  "style": "educational",
+  "detail": "standard",
+  "word_budget": 1500,
+  "challenge_count": 3,
+  "variation_count": 2,
+  "evaluation_visibility": "selective",
+  "music": false
+}

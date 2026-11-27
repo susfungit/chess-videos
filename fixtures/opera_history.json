@@ -1,0 +1,33 @@
+{
+  "schema_version": "btm-0.1",
+  "kind": "historical_facts",
+  "game_id": "opera-1858",
+  "facts": [
+    {
+      "fact_id": "hist_players",
+      "statement": "White was Paul Morphy; Black was a consultation team of Duke Karl of Brunswick and Count Isouard.",
+      "source": "Widely published game record (e.g. chessgames.com game id 1233404)"
+    },
+    {
+      "fact_id": "hist_venue",
+      "statement": "The game was played in Paris in 1858 at the Italian Opera House.",
+      "source": "Widely published game record; commonly dated to the autumn 1858 Paris visit of Morphy's European tour."
+    },
+    {
+      "fact_id": "hist_consultation",
+      "statement": "The two allies consulted together on Black's moves against Morphy alone.",
+      "source": "Standard published accounts of the game."
+    },
+    {
+      "fact_id": "hist_fame",
+      "statement": "The game is one of the most famous miniatures in chess history and is commonly called the Opera Game.",
+      "source": "Standard chess literature."
+    },
+    {
+      "fact_id": "hist_morphy",
+      "statement": "Paul Morphy was an American master from New Orleans, regarded as the strongest player of his era.",
+      "source": "Standard chess literature."
+    }
+  ],
+  "notes": "Narration may state only the facts above (paraphrase allowed, meaning preserved). The exact opera being performed, dialogue, and the players' thoughts are NOT verified and must not be asserted."
+}
