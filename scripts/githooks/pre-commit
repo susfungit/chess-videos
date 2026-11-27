@@ -1,0 +1,25 @@
+#!/bin/sh
+# Beyond the Move - secret guard.
+# Blocks commits that stage .env files or anything that looks like an API key,
+# token, or private key. Enable with: git config core.hooksPath scripts/githooks
+
+# 1. Never commit .env files (except the name-only .env.example).
+staged_env=$(git diff --cached --name-only --diff-filter=ACM | grep -E '(^|/)\.env(\..+)?$' | grep -v '\.env\.example$')
+if [ -n "$staged_env" ]; then
+    echo "pre-commit: refusing to commit environment file(s):"
+    echo "$staged_env"
+    exit 1
+fi
+
+# 2. Scan added lines for secret-shaped strings.
+pattern='sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{32,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{30,}|BEGIN (RSA|EC|OPENSSH|DSA|PGP) PRIVATE KEY|API_KEY[[:space:]]*=[[:space:]]*["'"'"']?sk-'
+hits=$(git diff --cached -U0 | grep -E '^\+' | grep -cE "$pattern")
+if [ "$hits" -gt 0 ]; then
+    echo "pre-commit: BLOCKED - staged changes contain $hits line(s) that look like a secret or API key."
+    echo "Offending files:"
+    git diff --cached --name-only -G "$pattern" | sed 's/^/  /'
+    echo "Remove the secret (use environment variables), then commit again."
+    echo "(To bypass for a verified false positive: git commit --no-verify)"
+    exit 1
+fi
+exit 0

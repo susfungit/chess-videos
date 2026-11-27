@@ -29,8 +29,13 @@ agent roles.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest          # run the test suite
+.venv/bin/python -m pytest              # run the test suite
+git config core.hooksPath scripts/githooks  # secret guard: blocks committing API keys/.env
 ```
+
+Secrets policy: keys live only in environment variables (`.env` is gitignored;
+copy `.env.example`). No key is ever written to artifacts, manifests, or logs,
+and the pre-commit hook refuses commits containing key-shaped strings.
 
 ## Usage
 
