@@ -70,14 +70,25 @@ mark, progressive graph, eval reveal chip, eval bar, clean board.
 
 ## Costs
 
-Phase 2 incremental paid usage so far: **$0.00** (all implementation and
-testing used fake providers and cached artifacts). The remaining step —
-re-rendering the two demonstration films with Phase 2 visuals — reuses the
-cached verified scripts and costs **$0.00** as well, but the runs were blocked
-by the session's safety gate because the command *could* bill if a cache
-missed; they await explicit approval. Optional (not required): regenerating
-scripts with the p2 prompts (pacing classes, structured lessons, richer cues)
-would cost ≈ $0.40 (Opera) + $0.60 (Sindarov) with `claude-sonnet-5-5`.
+Implementation and testing: **$0.00** (fake providers and cached artifacts).
+
+Demonstration videos (Step 12, user-approved): the planned "$0 reuse" of the
+Phase 1 Opera script did not survive Phase 2's own configuration change - the
+script cache key included the whole config, so adding `ImportanceConfig`
+invalidated it and the first demo run regenerated the script with the p2
+prompts and failed verification on beat-shape defects: **$0.72 spent** on that
+attempt. Three fixes followed: the cache key now covers only script-relevant
+inputs, failed documents are repaired from disk instead of regenerated, and
+repair mode permits many small targeted rewrites. The repaired p2 Opera script
+then passed for **$0.11** more, and the film rendered READY.
+
+Phase 2 incremental total: **$0.84**. Project total: **≈ $3.61**.
+
+Outstanding (needs explicit approval): the second Phase 2 demo (Sindarov-
+Gukesh) requires a fresh p2 script because Phase 2 scoring legitimately
+changed its key moments and variations: estimated **≈ $0.55** with
+`claude-sonnet-5-5` (its run's $1 cap, $0.58 already consumed, correctly
+refused it).
 
 ## Known limitations / remaining defects
 
