@@ -1,0 +1,261 @@
+{
+  "$defs": {
+    "Caption": {
+      "additionalProperties": false,
+      "properties": {
+        "start_frame": {
+          "title": "Start Frame",
+          "type": "integer"
+        },
+        "end_frame": {
+          "title": "End Frame",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_frame",
+        "end_frame",
+        "text"
+      ],
+      "title": "Caption",
+      "type": "object"
+    },
+    "ChapterMark": {
+      "additionalProperties": false,
+      "properties": {
+        "frame": {
+          "title": "Frame",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "frame",
+        "title"
+      ],
+      "title": "ChapterMark",
+      "type": "object"
+    },
+    "PlacedClip": {
+      "additionalProperties": false,
+      "properties": {
+        "clip_id": {
+          "title": "Clip Id",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "start_sample": {
+          "title": "Start Sample",
+          "type": "integer"
+        },
+        "n_samples": {
+          "title": "N Samples",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clip_id",
+        "path",
+        "start_sample",
+        "n_samples"
+      ],
+      "title": "PlacedClip",
+      "type": "object"
+    },
+    "SceneSpan": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "start_frame": {
+          "title": "Start Frame",
+          "type": "integer"
+        },
+        "end_frame": {
+          "title": "End Frame",
+          "type": "integer"
+        },
+        "entry_fen": {
+          "title": "Entry Fen",
+          "type": "string"
+        },
+        "exit_fen": {
+          "title": "Exit Fen",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_id",
+        "start_frame",
+        "end_frame",
+        "entry_fen",
+        "exit_fen"
+      ],
+      "title": "SceneSpan",
+      "type": "object"
+    },
+    "TimedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "frame": {
+          "title": "Frame",
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "scene_start",
+            "play_move",
+            "show_arrow",
+            "highlight",
+            "label",
+            "countdown",
+            "hold",
+            "reveal_answer",
+            "reveal_eval",
+            "eval_bar",
+            "graph",
+            "show_position",
+            "show_card",
+            "restore_board",
+            "clear_overlays"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "lane": {
+          "default": "game",
+          "enum": [
+            "game",
+            "variation"
+          ],
+          "title": "Lane",
+          "type": "string"
+        },
+        "scene_id": {
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "required": [
+        "frame",
+        "type",
+        "scene_id"
+      ],
+      "title": "TimedEvent",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "timeline",
+      "default": "timeline",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "fps": {
+      "title": "Fps",
+      "type": "integer"
+    },
+    "sample_rate": {
+      "default": 48000,
+      "title": "Sample Rate",
+      "type": "integer"
+    },
+    "total_frames": {
+      "title": "Total Frames",
+      "type": "integer"
+    },
+    "total_samples": {
+      "title": "Total Samples",
+      "type": "integer"
+    },
+    "clips": {
+      "items": {
+        "$ref": "#/$defs/PlacedClip"
+      },
+      "title": "Clips",
+      "type": "array"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/TimedEvent"
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "captions": {
+      "items": {
+        "$ref": "#/$defs/Caption"
+      },
+      "title": "Captions",
+      "type": "array"
+    },
+    "chapters": {
+      "items": {
+        "$ref": "#/$defs/ChapterMark"
+      },
+      "title": "Chapters",
+      "type": "array"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/SceneSpan"
+      },
+      "title": "Scenes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id",
+    "fps",
+    "total_frames",
+    "total_samples",
+    "clips",
+    "events",
+    "captions",
+    "chapters",
+    "scenes"
+  ],
+  "title": "TimelineDoc",
+  "type": "object",
+  "$id": "btm-0.1/timeline.schema.json"
+}

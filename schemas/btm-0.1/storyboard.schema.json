@@ -1,0 +1,240 @@
+{
+  "$defs": {
+    "EventAnchor": {
+      "additionalProperties": false,
+      "description": "Where in the narration an event fires: at the start of clip\n(beat_id, clause_index), or at scene start/end when clause_index is None.",
+      "properties": {
+        "beat_id": {
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "clause_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clause Index"
+        },
+        "position": {
+          "default": "start",
+          "enum": [
+            "start",
+            "end"
+          ],
+          "title": "Position",
+          "type": "string"
+        }
+      },
+      "required": [
+        "beat_id"
+      ],
+      "title": "EventAnchor",
+      "type": "object"
+    },
+    "Scene": {
+      "additionalProperties": false,
+      "properties": {
+        "scene_id": {
+          "title": "Scene Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "hook",
+            "intro",
+            "moves",
+            "challenge",
+            "variation",
+            "lessons",
+            "outro"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "chapter_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chapter Title"
+        },
+        "entry_fen": {
+          "title": "Entry Fen",
+          "type": "string"
+        },
+        "exit_fen": {
+          "title": "Exit Fen",
+          "type": "string"
+        },
+        "variation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variation Id"
+        },
+        "challenge_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Challenge Id"
+        },
+        "beat_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Beat Ids",
+          "type": "array"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/SceneEvent"
+          },
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene_id",
+        "type",
+        "entry_fen",
+        "exit_fen",
+        "beat_ids",
+        "events"
+      ],
+      "title": "Scene",
+      "type": "object"
+    },
+    "SceneEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "scene_start",
+            "play_move",
+            "show_arrow",
+            "highlight",
+            "label",
+            "countdown",
+            "hold",
+            "reveal_answer",
+            "reveal_eval",
+            "eval_bar",
+            "graph",
+            "show_position",
+            "show_card",
+            "restore_board",
+            "clear_overlays"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "lane": {
+          "default": "game",
+          "enum": [
+            "game",
+            "variation"
+          ],
+          "title": "Lane",
+          "type": "string"
+        },
+        "anchor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventAnchor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "params": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "required": [
+        "event_id",
+        "type"
+      ],
+      "title": "SceneEvent",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "storyboard",
+      "default": "storyboard",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/Scene"
+      },
+      "title": "Scenes",
+      "type": "array"
+    },
+    "evaluation_visibility": {
+      "default": "selective",
+      "title": "Evaluation Visibility",
+      "type": "string"
+    }
+  },
+  "required": [
+    "game_id",
+    "scenes"
+  ],
+  "title": "StoryboardDoc",
+  "type": "object",
+  "$id": "btm-0.1/storyboard.schema.json"
+}

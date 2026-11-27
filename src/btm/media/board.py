@@ -132,6 +132,10 @@ class FrameComposer:
         # rail panel
         d.rounded_rectangle([RAIL_X, BOARD_Y - 6, RAIL_X + RAIL_W, BOARD_Y + BOARD_SIZE + 6],
                             radius=14, fill=RAIL_BG, outline=RAIL_EDGE, width=2)
+        # brand mark
+        brand_font = _font("sans-bold", 22)
+        d.text((BOARD_X + 2, 30), "B E Y O N D   T H E   M O V E", font=brand_font,
+               fill=(95, 100, 112))
         return img
 
     # ---------------------------------------------------------- rail layer
@@ -184,7 +188,7 @@ class FrameComposer:
         for i in range(0, len(shown), 2):
             num = f"{i // 2 + 1}."
             rows.append((num, shown[i], shown[i + 1] if i + 1 < len(shown) else ""))
-        max_rows = 16
+        max_rows = 11  # rows 12-16 of the rail now belong to the evaluation graph
         visible = rows[-max_rows:]
         y = 268
         for num, wm, bm in visible:
@@ -198,6 +202,51 @@ class FrameComposer:
             y += 40
         self._rail_cache, self._rail_img = key, img
         return img
+
+    # ---------------------------------------------------------- eval graph
+    def draw_graph(self, layer: Image.Image, d: ImageDraw.ImageDraw,
+                   points: list[float], upto: int, key_plies: set[int], full: bool) -> None:
+        """White's winning chances per half-move, revealed up to `upto` plies
+        (no future spoilers); `full` draws everything with swing emphasis."""
+        gx, gy = RAIL_X + 36, BOARD_Y + 700
+        gw, gh = RAIL_W - 72, 150
+        d.rounded_rectangle([gx - 8, gy - 8, gx + gw + 8, gy + gh + 8], radius=8,
+                            fill=(24, 27, 33, 255), outline=RAIL_EDGE + (255,), width=1)
+        d.text((gx, gy - 4), "EVALUATION", font=_font("sans", 18), fill=TEXT_DIM)
+        mid = gy + 14 + (gh - 28) / 2
+        d.line([gx, mid, gx + gw, mid], fill=(58, 63, 74, 255), width=1)
+        n_shown = len(points) if full else max(0, min(upto + 1, len(points)))
+        if n_shown < 2:
+            return
+        step = gw / max(1, len(points) - 1)
+
+        def xy(i: int) -> tuple[float, float]:
+            wp = points[i]
+            return gx + i * step, gy + 14 + (gh - 28) * (1 - wp / 100.0)
+
+        coords = [xy(i) for i in range(n_shown)]
+        for i in range(1, n_shown):
+            swing = abs(points[i] - points[i - 1]) >= 15
+            width = 5 if (full and swing) else 3
+            color = (AMBER + (255,)) if (full and swing) else (ACCENT_BLUE + (255,))
+            d.line([coords[i - 1], coords[i]], fill=color, width=width)
+        if full:
+            for k in key_plies:
+                if 0 <= k + 1 < len(points):
+                    x, y = xy(k + 1)
+                    d.ellipse([x - 5, y - 5, x + 5, y + 5], fill=AMBER + (255,))
+        else:
+            x, y = coords[-1]
+            d.ellipse([x - 4, y - 4, x + 4, y + 4], fill=TEXT + (255,))
+
+    # ---------------------------------------------------------- eval bar
+    def draw_eval_bar(self, d: ImageDraw.ImageDraw, wp: float) -> None:
+        x, w = EVAL_X - 8, 18
+        top, h = BOARD_Y, BOARD_SIZE
+        d.rectangle([x, top, x + w, top + h], fill=(32, 34, 40), outline=RAIL_EDGE, width=1)
+        white_h = int(h * wp / 100.0)
+        d.rectangle([x + 1, top + h - white_h, x + w - 1, top + h], fill=(235, 232, 225))
+        d.line([x - 3, top + h / 2, x + w + 3, top + h / 2], fill=(110, 115, 126), width=1)
 
     # ---------------------------------------------------------- full frame
     def compose(
@@ -216,6 +265,9 @@ class FrameComposer:
         countdown: tuple[float, float] | None,          # (remaining, total)
         eval_text: str | None,
         variation_border: bool,
+        eval_bar_wp: float | None = None,               # show bar at this win prob
+        graph: dict | None = None,                      # {points, upto, key, full}
+        fade: float = 1.0,                              # 0..1 scene fade-in
     ) -> Image.Image:
         frame = self._static.copy()
         layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
@@ -259,6 +311,12 @@ class FrameComposer:
         rail = self._rail(history, material, label, hidden_from, eval_text, captured)
         layer.paste(rail, (RAIL_X, BOARD_Y - 6), rail)
 
+        if eval_bar_wp is not None:
+            self.draw_eval_bar(d, eval_bar_wp)
+        if graph is not None:
+            self.draw_graph(layer, d, graph["points"], graph["upto"],
+                            graph.get("key", set()), graph.get("full", False))
+
         if countdown is not None:
             remaining, total = countdown
             cx, cy, r = RAIL_X + RAIL_W - 110, BOARD_Y + BOARD_SIZE - 110, 62
@@ -295,6 +353,9 @@ class FrameComposer:
                        fill=TEXT_DIM)
 
         frame.paste(layer, (0, 0), layer)
+        if fade < 1.0:
+            dark = Image.new("RGB", frame.size, BG)
+            frame = Image.blend(dark, frame, max(0.0, min(1.0, fade)))
         return frame
 
     def _arrow(self, d: ImageDraw.ImageDraw, from_sq: int, to_sq: int, color: tuple) -> None:

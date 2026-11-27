@@ -221,8 +221,17 @@ def run_script_stages(
 
     facts = load_historical_facts(config)
 
-    # A cached, verified script costs nothing - check before the spend guard.
-    d = _digest(game.source_sha256, config.model_dump_json(), "script-v1")
+    # The script cache key covers only what the script actually depends on, so
+    # unrelated config additions never invalidate paid artifacts.
+    script_inputs = json.dumps({
+        "llm": config.llm.model_dump(),
+        "audience": config.audience, "style": config.style, "detail": config.detail,
+        "language": config.language, "word_budget": config.word_budget, "theme": config.theme,
+        "facts": config.historical_facts_path,
+        "challenges": [c.model_dump() for c in moments.challenges],
+        "anchors": [a.model_dump() for a in moments.variation_anchors],
+    }, sort_keys=True, default=str)
+    d = _digest(game.source_sha256, script_inputs, "script-v2")
     narrative_path = run.path("content", "narrative.json")
     commentary_path = run.path("content", "commentary.json")
     report_path = run.path("content", "check_report.json")
@@ -233,10 +242,20 @@ def run_script_stages(
         log("script: cached")
         return narrative, commentary, report
 
+    # A failed prior attempt can usually be repaired without regeneration.
+    failed_path = run.path("content", "commentary_failed.json")
+    initial_doc = None
+    if failed_path.exists():
+        try:
+            initial_doc = read_artifact(CommentaryDoc, failed_path)
+        except Exception as exc:  # unreadable failed doc: regenerate
+            log(f"script: ignoring unreadable failed attempt ({exc})")
+
     llm = get_llm_provider(config.llm)
 
     # Rough preflight: chapters+framing+narrative calls at observed volumes.
-    est_calls = 2 + 5
+    # Repairs only pay for targeted rewrites, which is far cheaper.
+    est_calls = 2 if initial_doc is not None else 2 + 5
     est_cost = est_calls * (9000 * 4 + 2000 * 20) / 1e6 if config.llm.provider == "anthropic" else 0.0
     spent = sum(run.manifest["costs_usd"].values())
     if spent + est_cost > config.max_usd:
@@ -247,14 +266,20 @@ def run_script_stages(
 
     t0 = time.time()
     try:
-        narrative = generate_narrative(game, analysis, moments, facts, config, llm)
-        write_artifact(narrative, narrative_path)
-        log(f"narrative: theme '{narrative.theme[:70]}...', {len(narrative.chapters)} chapters, "
-            f"hook at ply {narrative.hook_ply}")
+        if initial_doc is not None and narrative_path.exists():
+            narrative = read_artifact(NarrativeDoc, narrative_path)
+            log("narrative: reusing previous attempt's plan")
+        else:
+            narrative = generate_narrative(game, analysis, moments, facts, config, llm)
+            write_artifact(narrative, narrative_path)
+            log(f"narrative: theme '{narrative.theme[:70]}...', {len(narrative.chapters)} chapters, "
+                f"hook at ply {narrative.hook_ply}")
 
         commentary, report = generate_commentary(
-            game, analysis, evidence, moments, variations, narrative, facts, config, llm, log=log
+            game, analysis, evidence, moments, variations, narrative, facts, config, llm, log=log,
+            initial_doc=initial_doc,
         )
+        failed_path.unlink(missing_ok=True)
     except Exception as exc:
         # Keep the failing document on disk so failures are inspectable and a
         # fix does not require regenerating everything.
@@ -294,6 +319,7 @@ def run_media_stages(
     commentary: CommentaryDoc,
     config: ProductionConfig,
     through: str = "video",
+    evidence: Optional[EvidenceDoc] = None,
 ):
     """Milestones 3-4: storyboard -> TTS -> timeline -> mix -> render -> report."""
     from btm.media.master import encode_master
@@ -311,7 +337,8 @@ def run_media_stages(
 
     # ---- storyboard (deterministic, cheap - always recompute)
     t0 = time.time()
-    storyboard = plan_storyboard(game, commentary, narrative, moments, variations, config)
+    storyboard = plan_storyboard(game, commentary, narrative, moments, variations, config,
+                                 analysis=analysis, evidence=evidence)
     write_artifact(storyboard, run.path("content", "storyboard.json"))
     timings["storyboard"] = round(time.time() - t0, 2)
     log(f"storyboard: {len(storyboard.scenes)} scenes")
@@ -361,7 +388,8 @@ def run_media_stages(
 
     # ---- render + encode
     t0 = time.time()
-    renderer = Renderer(timeline, storyboard, game, config, CACHE_DIR / "assets")
+    renderer = Renderer(timeline, storyboard, game, config, CACHE_DIR / "assets",
+                        analysis=analysis, moments=moments)
     video_path = out_dir / "final_video.mp4"
     encode_master(renderer, mixed, config.video, video_path, progress=progress)
     print("", file=sys.stderr)

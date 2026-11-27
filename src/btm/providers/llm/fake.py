@@ -75,7 +75,7 @@ class FakeLLMProvider:
             Beat(beat_id="intro", kind="intro",
                  clauses=[Clause(text=intro_text)], claims=intro_claims),
             Beat(beat_id="lessons", kind="lessons",
-                 clauses=[Clause(text=f"Lesson: {t}") for t in ctx["narrative"].lessons[:3]]),
+                 clauses=[Clause(text=f"Lesson: {l.text}") for l in ctx["narrative"].lessons[:3]]),
             Beat(beat_id="outro", kind="outro",
                  clauses=[Clause(text="Thanks for watching. How many challenges did you solve?")]),
         ])

@@ -1,0 +1,170 @@
+{
+  "$defs": {
+    "Score": {
+      "additionalProperties": false,
+      "description": "An engine evaluation from White's perspective.\n\nExactly one of `cp` and `mate` is set. `mate` is signed: +n means White\nmates in n, -n means Black mates in n. A terminal checkmate position is\nmate=0 with `mated_side` naming the side that stands mated.",
+      "properties": {
+        "cp": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cp"
+        },
+        "mate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mate"
+        },
+        "mated_side": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mated Side"
+        }
+      },
+      "title": "Score",
+      "type": "object"
+    },
+    "VariationLine": {
+      "additionalProperties": false,
+      "properties": {
+        "variation_id": {
+          "title": "Variation Id",
+          "type": "string"
+        },
+        "anchor_ply": {
+          "title": "Anchor Ply",
+          "type": "integer"
+        },
+        "parent_fen": {
+          "title": "Parent Fen",
+          "type": "string"
+        },
+        "purpose": {
+          "enum": [
+            "better_was",
+            "tempting_alternative",
+            "pgn_annotation",
+            "teaching"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "moves": {
+          "items": {
+            "$ref": "#/$defs/VariationMove"
+          },
+          "title": "Moves",
+          "type": "array"
+        },
+        "eval_end": {
+          "$ref": "#/$defs/Score"
+        },
+        "eval_mainline": {
+          "$ref": "#/$defs/Score"
+        },
+        "depth": {
+          "title": "Depth",
+          "type": "integer"
+        },
+        "restore_fen": {
+          "title": "Restore Fen",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variation_id",
+        "anchor_ply",
+        "parent_fen",
+        "purpose",
+        "label",
+        "moves",
+        "eval_end",
+        "eval_mainline",
+        "depth",
+        "restore_fen"
+      ],
+      "title": "VariationLine",
+      "type": "object"
+    },
+    "VariationMove": {
+      "additionalProperties": false,
+      "properties": {
+        "san": {
+          "title": "San",
+          "type": "string"
+        },
+        "uci": {
+          "title": "Uci",
+          "type": "string"
+        },
+        "fen_after": {
+          "title": "Fen After",
+          "type": "string"
+        }
+      },
+      "required": [
+        "san",
+        "uci",
+        "fen_after"
+      ],
+      "title": "VariationMove",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "variations",
+      "default": "variations",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "lines": {
+      "items": {
+        "$ref": "#/$defs/VariationLine"
+      },
+      "title": "Lines",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id",
+    "lines"
+  ],
+  "title": "VariationsDoc",
+  "type": "object",
+  "$id": "btm-0.1/variations.schema.json"
+}

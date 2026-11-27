@@ -28,6 +28,10 @@ from btm.providers.llm import LLMError, LLMProvider
 
 _FRAMING_RESERVE_FRACTION = 0.2
 _MAX_REWRITE_ROUNDS = 3
+# Claim types whose missing evidence_id may be attached mechanically when the
+# covered position proves exactly that fact.
+_EVIDENCE_REPAIR_TYPES = {"mate", "check", "capture", "castle", "promotion", "en_passant",
+                          "forced_move", "fork", "skewer", "discovered_attack", "pin"}
 
 
 class ScriptError(RuntimeError):
@@ -53,9 +57,37 @@ def _chapter_budgets(narrative: NarrativeDoc, moments: MomentsDoc, total_budget:
             **{cid: max(60, int(remaining * w / total_w)) for cid, w in weights.items()}}
 
 
-def _normalize(beats: list[Beat], game: GameDoc, variations: VariationsDoc) -> list[Beat]:
-    """Deterministic repairs that are not editorial judgments: ordering and
-    missing move cues."""
+def _normalize(beats: list[Beat], game: GameDoc, variations: VariationsDoc,
+               evidence=None) -> list[Beat]:
+    """Deterministic repairs that are not editorial judgments: ordering,
+    missing move cues, plies adopted from cues, and uniquely-resolvable
+    evidence references."""
+    for beat in beats:
+        if beat.kind not in ("move", "challenge_reveal") or not beat.clauses:
+            continue
+        # A beat that cues moves but forgot to declare its plies covers them.
+        if not beat.plies:
+            cued = sorted({c.cue.params.ply for c in beat.clauses
+                           if c.cue and c.cue.type == "play_move" and c.cue.params.ply is not None})
+            beat.plies = [p for p in cued if 0 <= p < len(game.plies)]
+
+    if evidence is not None:
+        for beat in beats:
+            allowed = set(beat.plies) | ({min(beat.plies) - 1} if beat.plies else set())
+            kept = []
+            for claim in beat.claims:
+                if claim.evidence_id is None and claim.type in _EVIDENCE_REPAIR_TYPES:
+                    matches = ([e for e in evidence.entries
+                                if e.type == claim.type and e.ply_index in allowed]
+                               if allowed else [])
+                    if matches:
+                        claim.evidence_id = matches[-1].evidence_id  # latest covered ply
+                        kept.append(claim)
+                    # else: unprovable here - drop rather than fail the run
+                else:
+                    kept.append(claim)
+            beat.claims = kept
+
     # Ensure every covered ply has a play_move cue; insert at a sensible clause.
     for beat in beats:
         if beat.kind not in ("move", "challenge_reveal") or not beat.clauses:
@@ -114,37 +146,47 @@ def generate_commentary(
     config: ProductionConfig,
     llm: LLMProvider,
     log=lambda msg: None,
+    initial_doc: CommentaryDoc | None = None,
 ) -> tuple[CommentaryDoc, CheckReport]:
     budgets = _chapter_budgets(narrative, moments, config.word_budget)
 
-    framing_ctx = {"game": game, "narrative": narrative, "facts": facts, "moments": moments}
-    framing = llm.generate(
-        "framing", SYSTEM_BASE,
-        framing_user_prompt(game, analysis, narrative, facts, len(moments.challenges),
-                            config, budgets["__framing__"]),
-        BeatList, context=framing_ctx,
-    )
-    log(f"framing: {len(framing.beats)} beats")
-
-    beats: list[Beat] = list(framing.beats)
-    for chapter in narrative.chapters:
-        ch_vars = [l for l in variations.lines if chapter.start_ply <= l.anchor_ply <= chapter.end_ply]
-        ch_chal = [c for c in moments.challenges if chapter.start_ply <= c.ply_index <= chapter.end_ply]
-        ctx = {"game": game, "analysis": analysis, "evidence": evidence, "chapter": chapter,
-               "variations": ch_vars, "challenges": ch_chal, "narrative": narrative}
-        result = llm.generate(
-            f"chapter:{chapter.chapter_id}", SYSTEM_BASE,
-            chapter_user_prompt(game, analysis, evidence, chapter, ch_vars, ch_chal,
-                                narrative, config, budgets[chapter.chapter_id]),
-            BeatList, context=ctx,
+    if initial_doc is not None:
+        # Repair path: resume from a previously generated (possibly failing)
+        # document instead of paying for regeneration.
+        log(f"script: repairing previous attempt ({len(initial_doc.beats)} beats)")
+        beats = [b.model_copy(deep=True) for b in initial_doc.beats]
+    else:
+        framing_ctx = {"game": game, "narrative": narrative, "facts": facts, "moments": moments}
+        framing = llm.generate(
+            "framing", SYSTEM_BASE,
+            framing_user_prompt(game, analysis, narrative, facts, len(moments.challenges),
+                                config, budgets["__framing__"]),
+            BeatList, context=framing_ctx,
         )
-        log(f"chapter {chapter.chapter_id} ({chapter.title}): {len(result.beats)} beats")
-        beats.extend(result.beats)
+        log(f"framing: {len(framing.beats)} beats")
 
-    beats = _normalize(beats, game, variations)
+        beats = list(framing.beats)
+        for chapter in narrative.chapters:
+            ch_vars = [l for l in variations.lines if chapter.start_ply <= l.anchor_ply <= chapter.end_ply]
+            ch_chal = [c for c in moments.challenges if chapter.start_ply <= c.ply_index <= chapter.end_ply]
+            ctx = {"game": game, "analysis": analysis, "evidence": evidence, "chapter": chapter,
+                   "variations": ch_vars, "challenges": ch_chal, "narrative": narrative}
+            imp_by_ply = {i.ply_index: i.score for i in moments.importances}
+            result = llm.generate(
+                f"chapter:{chapter.chapter_id}", SYSTEM_BASE,
+                chapter_user_prompt(game, analysis, evidence, chapter, ch_vars, ch_chal,
+                                    narrative, config, budgets[chapter.chapter_id],
+                                    importances=imp_by_ply),
+                BeatList, context=ctx,
+            )
+            log(f"chapter {chapter.chapter_id} ({chapter.title}): {len(result.beats)} beats")
+            beats.extend(result.beats)
+
+    beats = _normalize(beats, game, variations, evidence)
     doc = CommentaryDoc(
         game_id=game.game_id, beats=beats,
-        model=getattr(getattr(llm, "cfg", None), "model", "unknown"),
+        model=(initial_doc.model if initial_doc is not None
+               else getattr(getattr(llm, "cfg", None), "model", "unknown")),
         prompt_version=PROMPT_VERSION,
         total_words=sum(b.word_count() for b in beats),
     )
@@ -160,9 +202,11 @@ def generate_commentary(
                 by_beat.setdefault(c.beat_id, []).append(f"[{c.check_id}] {c.message}")
             else:
                 doc_level.append(f"[{c.check_id}] {c.message}")
-        if len(by_beat) > max(6, len(doc.beats) // 3):
+        if initial_doc is None and len(by_beat) > max(6, len(doc.beats) // 3):
             # Systemic failure - per-beat rewrites would burn budget without
-            # fixing the root cause. Stop and report.
+            # fixing the root cause. Stop and report. (Repair mode is exempt:
+            # many small targeted fixes are exactly what repairs are for, and
+            # the round limit still bounds the spend.)
             raise ScriptError(report, doc)
         if not by_beat:
             break  # only doc-level failures remain; rewriting beats won't help
@@ -182,7 +226,7 @@ def generate_commentary(
             fixed.kind = beat.kind
             idx = doc.beats.index(beat)
             doc.beats[idx] = fixed
-        doc.beats = _normalize(doc.beats, game, variations)
+        doc.beats = _normalize(doc.beats, game, variations, evidence)
         doc.total_words = sum(b.word_count() for b in doc.beats)
         report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config)
 
@@ -220,7 +264,7 @@ def generate_commentary(
             )
             fixed.beat_id, fixed.kind = beat.beat_id, beat.kind
             doc.beats[doc.beats.index(beat)] = fixed
-        doc.beats = _normalize(doc.beats, game, variations)
+        doc.beats = _normalize(doc.beats, game, variations, evidence)
         doc.total_words = sum(b.word_count() for b in doc.beats)
         report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config)
 

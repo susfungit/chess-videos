@@ -75,7 +75,7 @@ def write_youtube_pack(game: GameDoc, narrative: NarrativeDoc, timeline: Timelin
         chapters_text.strip(),
         "",
         "Lessons from this game:",
-        *[f"- {l}" for l in narrative.lessons],
+        *[f"- {l.text}" for l in narrative.lessons],
         "",
         f"Runtime {minutes}:{seconds:02d}. Narration is synthetic (text-to-speech).",
         "Analysis verified with Stockfish. Board pieces: Cburnett chess set (CC BY-SA).",

@@ -29,6 +29,24 @@ class ClassificationThresholds(StrictModel):
     # >= mistake upper bound -> blunder
 
 
+class ImportanceConfig(StrictModel):
+    """Configurable weights and thresholds for critical-moment scoring."""
+
+    weight_swing: float = 0.30
+    weight_forcing: float = 0.20
+    weight_separation: float = 0.15
+    weight_theme: float = 0.15
+    weight_transform: float = 0.10
+    weight_difficulty: float = 0.10
+    key_moment_floor: float = 0.0       # 0 = take the top-N regardless of score
+    key_moment_count: int = 8
+    overlay_floor: float = 0.45         # auto-visualize plies at/above this score
+    slow_pace_floor: float = 0.60       # slower piece animation at/above this score
+    challenge_easy_gap: float = 20.0    # win-prob gap thresholds for difficulty
+    challenge_hard_gap: float = 8.0
+    acceptable_answer_tolerance: float = 1.0  # win-prob points from best
+
+
 class LLMConfig(StrictModel):
     provider: Literal["anthropic", "fake"] = "anthropic"
     model: str = "claude-opus-5-5"
@@ -60,8 +78,10 @@ class ProductionConfig(StrictModel):
     evaluation_visibility: Literal["always", "selective", "hidden"] = "selective"
     music: bool = False
     language: str = "en"
+    challenge_hold_seconds: float = 6.0
     engine: EngineConfig = Field(default_factory=EngineConfig)
     thresholds: ClassificationThresholds = Field(default_factory=ClassificationThresholds)
+    importance: ImportanceConfig = Field(default_factory=ImportanceConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     tts: TTSConfig = Field(default_factory=TTSConfig)
     video: VideoConfig = Field(default_factory=VideoConfig)

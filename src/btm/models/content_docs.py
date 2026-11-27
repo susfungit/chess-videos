@@ -6,9 +6,9 @@ typed claims that tie every factual statement to machine-checkable evidence.
 """
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from btm.models.base import Artifact, StrictModel
 
@@ -40,6 +40,19 @@ class TurningPoint(StrictModel):
     why: str
 
 
+class Lesson(StrictModel):
+    text: str
+    concept: Optional[str] = None      # the underlying chess concept, e.g. "development"
+    ply_index: Optional[int] = None    # a position that illustrates the lesson
+
+
+def _coerce_lessons(v):
+    """Accept plain strings (Phase 1 artifacts) as Lesson objects."""
+    if isinstance(v, list):
+        return [{"text": item} if isinstance(item, str) else item for item in v]
+    return v
+
+
 class NarrativePayload(StrictModel):
     """What the LLM returns for the narrative pass."""
 
@@ -48,7 +61,7 @@ class NarrativePayload(StrictModel):
     hook_ply: int           # the hook shows the position BEFORE this ply
     chapters: list[Chapter]
     turning_points: list[TurningPoint]
-    lessons: list[str]      # 3-5 practical lessons
+    lessons: Annotated[list[Lesson], BeforeValidator(_coerce_lessons)]  # 3-5 practical lessons
     closing_idea: str
 
 
@@ -61,10 +74,10 @@ class NarrativeDoc(Artifact, NarrativePayload):
 ClaimType = Literal[
     # evidence-backed (must carry evidence_id of a matching evidence entry)
     "capture", "check", "mate", "castle", "promotion", "en_passant", "pin",
-    "hanging", "attack", "material", "development", "castling_rights",
+    "hanging", "attack", "defense", "material", "development", "castling_rights",
     "open_file", "rook_on_open_file", "passed_pawn", "isolated_pawn",
     "doubled_pawn", "king_exposure", "forced_move", "mate_threat", "piece_on",
-    "phase",
+    "phase", "fork", "skewer", "discovered_attack",
     # analysis-backed
     "eval",        # params: {"leader": "white"|"black"|"equal"}
     "best_move",   # the played move of the covered ply was the engine's best
