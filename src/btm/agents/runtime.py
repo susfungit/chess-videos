@@ -84,8 +84,9 @@ def run_agent(
 ) -> tuple[T, AgentTrace]:
     """Drive one bounded investigation; returns the validated result + trace."""
     schema = json.dumps(response_model.model_json_schema(), indent=None)
-    system = (system_persona.rstrip() + "\n\n" + tools.specs() + "\n"
-              + _PROTOCOL.format(schema=schema, rounds=budget.max_rounds))
+    protocol = (_PROTOCOL.replace("{schema}", schema)
+                .replace("{rounds}", str(budget.max_rounds)))
+    system = system_persona.rstrip() + "\n\n" + tools.specs() + "\n" + protocol
     messages: list[dict] = [{"role": "user", "content": objective}]
     trace = AgentTrace(agent=agent_name)
     t0 = time.time()

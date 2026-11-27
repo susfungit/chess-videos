@@ -11,7 +11,7 @@ from typing import Iterator
 import chess
 
 from btm.config import ProductionConfig
-from btm.media.board import SQ, FrameComposer, ease, ensure_piece_images, square_xy, AMBER, ACCENT_BLUE
+from btm.media.board import SQ, FrameComposer, ease, ensure_piece_images, square_xy, AMBER, ACCENT_BLUE, PURPLE
 from btm.models import GameDoc
 from btm.models.media_docs import StoryboardDoc, TimelineDoc
 
@@ -104,6 +104,10 @@ class Renderer:
                 if scene.type == "challenge":
                     num = (scene.challenge_id or "ch").split("_")[-1]
                     self.label = (f"CHALLENGE {num}", AMBER)
+                elif scene.type == "discussion":
+                    self.label = ("ALEX & SAM", AMBER)
+                elif scene.type == "detective":
+                    self.label = ("CHESS DETECTIVE", PURPLE)
                 elif scene.type in ("moves", "intro"):
                     self.label = ("GAME", ACCENT_BLUE)
                 else:

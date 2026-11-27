@@ -66,6 +66,8 @@ class _SceneBuilder:
         self.events: list[SceneEvent] = []
         self.variation_id: str | None = None
         self.challenge_id: str | None = None
+        self.discussion_id: str | None = None
+        self.investigation_id: str | None = None
         self._n = 0
 
     def event(self, type_: str, lane: str = "game", anchor: EventAnchor | None = None, **params) -> None:
@@ -79,6 +81,7 @@ class _SceneBuilder:
         return Scene(scene_id=self.scene_id, type=self.type, chapter_title=self.chapter,
                      entry_fen=self.entry_fen, exit_fen=self.exit_fen,
                      variation_id=self.variation_id, challenge_id=self.challenge_id,
+                     discussion_id=self.discussion_id, investigation_id=self.investigation_id,
                      beat_ids=self.beat_ids, events=self.events)
 
 
@@ -106,16 +109,24 @@ def _cue_events(sb: _SceneBuilder, beat: Beat, game: GameDoc, variations: Variat
             sb.exit_fen = ply.fen_after
             if (ctx is not None and not overlays_used
                     and ctx.importance(ply.ply_index) >= ctx.config.importance.overlay_floor):
-                spec = ctx.auto_overlay(ply.ply_index)
-                if spec is not None:
-                    end_anchor = EventAnchor(beat_id=beat.beat_id, clause_index=idx, position="end")
-                    if spec["kind"] == "arrow":
-                        sb.event("show_arrow", anchor=end_anchor, role="threat", **{
-                            "from": spec["from"], "to": spec["to"], "color": spec["color"]})
-                    else:
-                        sb.event("highlight", anchor=end_anchor,
-                                 squares=spec["squares"], color=spec["color"])
+                end_anchor = EventAnchor(beat_id=beat.beat_id, clause_index=idx, position="end")
+                # Advanced visualization (Phase 3): a king-danger heatmap when the
+                # moment is about the king; otherwise the Phase 2 single overlay.
+                heat = (ctx.king_heatmap(ply.ply_index)
+                        if ctx.config.phase3.advanced_visualizations else None)
+                if heat:
+                    sb.event("heatmap", anchor=end_anchor, cells=heat)
                     overlays_used = True
+                else:
+                    spec = ctx.auto_overlay(ply.ply_index)
+                    if spec is not None:
+                        if spec["kind"] == "arrow":
+                            sb.event("show_arrow", anchor=end_anchor, role="threat", **{
+                                "from": spec["from"], "to": spec["to"], "color": spec["color"]})
+                        else:
+                            sb.event("highlight", anchor=end_anchor,
+                                     squares=spec["squares"], color=spec["color"])
+                        overlays_used = True
         elif cue.type == "play_variation_move" and line is not None and var_cursor < len(line.moves):
             mv = line.moves[var_cursor]
             var_cursor += 1
@@ -161,6 +172,16 @@ class _DirectorContext:
 
     def eval_after(self, ply_index: int):
         return self.analysis.plies[ply_index].eval_after
+
+    def king_heatmap(self, ply_index: int) -> str | None:
+        """Attacked squares around the defender's king, as heatmap cells -
+        derived from king_exposure evidence (verified position facts)."""
+        ev = next((e for e in self.evidence.for_ply(ply_index)
+                   if e.type == "king_exposure"), None)
+        if ev is None or len(ev.witness_squares) < 2:
+            return None
+        attacker = "w" if ev.params.get("side") == "black" else "b"
+        return " ".join(f"{sq}:{attacker}2" for sq in ev.witness_squares[:8])
 
 
 def _parallel_scene(scene_id: str, beat: Beat, line, game: GameDoc,
@@ -222,6 +243,8 @@ def plan_storyboard(
     config: ProductionConfig,
     analysis: AnalysisDoc | None = None,
     evidence: EvidenceDoc | None = None,
+    collaboration=None,
+    investigations=None,
 ) -> StoryboardDoc:
     ctx = None
     if analysis is not None and evidence is not None:
@@ -248,8 +271,21 @@ def plan_storyboard(
     def flush() -> None:
         nonlocal current
         if current is not None:
+            if current.type == "detective" and current.events:
+                # Return to the present: the board snaps back to where the
+                # investigation started, chronology restored.
+                last_beat = current.beat_ids[-1]
+                last_len = len(beats_by_id[last_beat].clauses)
+                end_anchor = EventAnchor(beat_id=last_beat, clause_index=last_len - 1,
+                                         position="end")
+                current.event("label", anchor=end_anchor, text="BACK TO THE PRESENT",
+                              style="chapter")
+                current.event("show_position", anchor=end_anchor, fen=current.entry_fen)
+                current.exit_fen = current.entry_fen
             scenes.append(current.build())
             current = None
+
+    beats_by_id = {b.beat_id: b for b in commentary.beats}
 
     for beat in commentary.beats:
         if beat.kind == "hook":
@@ -303,7 +339,9 @@ def plan_storyboard(
                                chapter_of_ply.get(ch.ply_index))
             sb.challenge_id = ch.challenge_id
             num = ch.challenge_id.split("_")[-1]
-            sb.event("scene_start", label=f"Challenge {num} · {ch.difficulty.upper()}", transition="fade")
+            sb.event("scene_start",
+                     label=f"Challenge {num} · {ch.category.title()} · {ch.difficulty.upper()}",
+                     transition="fade")
             sb.event("graph", mode="off")  # the eval curve would hint at the answer
             if pending_question is not None:
                 sb.beat_ids.append(pending_question.beat_id)
@@ -360,6 +398,63 @@ def plan_storyboard(
             sb.exit_fen = line.restore_fen
             scenes.append(sb.build())
             cursor_fen = line.restore_fen
+        elif beat.kind == "discussion":
+            if (current is None or current.type != "discussion"
+                    or current.discussion_id != beat.discussion_id):
+                flush()
+                current = _SceneBuilder(next_id(), "discussion", cursor_fen,
+                                        chapter_of_ply.get(beat.anchor_ply or 0))
+                current.discussion_id = beat.discussion_id
+                current.event("scene_start", label="Alex & Sam", transition="fade")
+                current.event("graph", mode="off")
+                # One arrow per commentator's top validated line, clearly colored.
+                disc = None
+                if collaboration is not None:
+                    disc = next((d for d in collaboration.discussions
+                                 if d.discussion_id == beat.discussion_id), None)
+                if disc is not None:
+                    for finding, color in ((disc.finding_alex, "amber"), (disc.finding_sam, "green")):
+                        if finding.proposed_lines and finding.proposed_lines[0].uci_moves:
+                            u = finding.proposed_lines[0].uci_moves[0]
+                            current.event("show_arrow", **{"from": u[:2], "to": u[2:4],
+                                                           "color": color, "role": "plan"})
+            current.beat_ids.append(beat.beat_id)
+            current.event("speaker", anchor=EventAnchor(beat_id=beat.beat_id, clause_index=0),
+                          name=beat.speaker)
+            current.exit_fen = current.entry_fen  # nothing moves on the main board
+        elif beat.kind == "detective":
+            if (current is None or current.type != "detective"
+                    or current.investigation_id != beat.investigation_id):
+                flush()
+                current = _SceneBuilder(next_id(), "detective", cursor_fen,
+                                        chapter_of_ply.get(beat.anchor_ply or 0))
+                current.investigation_id = beat.investigation_id
+                current.event("scene_start", label="Chess Detective", transition="fade")
+                current.event("graph", mode="off")
+                current._detective_prev = None  # type: ignore[attr-defined]
+            inv = None
+            if investigations is not None:
+                inv = next((i for i in investigations.investigations
+                            if i.investigation_id == beat.investigation_id), None)
+            current.beat_ids.append(beat.beat_id)
+            anchor_pos = beat.anchor_ply
+            prev = getattr(current, "_detective_prev", None)
+            if anchor_pos is not None and prev is not None and anchor_pos != prev:
+                fen = game.plies[anchor_pos].fen_after
+                ev_type = "rewind" if anchor_pos < prev else "show_position"
+                kwargs = {"fen": fen}
+                if ev_type == "rewind":
+                    kwargs["to_ply"] = anchor_pos
+                current.event(ev_type, anchor=EventAnchor(beat_id=beat.beat_id, clause_index=0),
+                              **kwargs)
+                if inv is not None:
+                    for vis in inv.recommended_visuals:
+                        if vis.ply_index == anchor_pos and vis.squares:
+                            current.event("highlight",
+                                          anchor=EventAnchor(beat_id=beat.beat_id, clause_index=0),
+                                          squares=" ".join(vis.squares), color="red")
+                            break
+            current._detective_prev = anchor_pos  # type: ignore[attr-defined]
         elif beat.kind == "lessons":
             flush()
             sb = _SceneBuilder(next_id(), "lessons", cursor_fen)
@@ -412,9 +507,14 @@ def _validate(doc: StoryboardDoc, game: GameDoc, variations: VariationsDoc) -> N
         var_board: chess.Board | None = None
         if scene.variation_id:
             var_board = chess.Board(scene.entry_fen)
+        verified_fens = {game.setup_fen} | {p.fen_after for p in game.plies}
         for ev in scene.events:
-            if ev.type == "show_position":
-                board = chess.Board(str(ev.params["fen"]))  # verified jump (summaries)
+            if ev.type in ("show_position", "rewind"):
+                fen = str(ev.params["fen"])
+                if scene.type in ("detective", "lessons") and fen not in verified_fens:
+                    raise StoryboardError(
+                        f"{scene.scene_id}/{ev.event_id}: {ev.type} targets an unverified position")
+                board = chess.Board(fen)
                 continue
             if ev.type != "play_move":
                 continue
@@ -427,7 +527,7 @@ def _validate(doc: StoryboardDoc, game: GameDoc, variations: VariationsDoc) -> N
                     f"{scene.scene_id}/{ev.event_id}: illegal {ev.lane} move "
                     f"{ev.params['uci']} from {target.fen()}")
             target.push(move)
-        if scene.type in ("moves", "challenge", "lessons") and board.fen() != scene.exit_fen:
+        if scene.type in ("moves", "challenge", "lessons", "detective", "discussion") and board.fen() != scene.exit_fen:
             raise StoryboardError(
                 f"{scene.scene_id}: exit position mismatch\n  replay: {board.fen()}\n  stored: {scene.exit_fen}")
         if scene.type == "variation" and scene.exit_fen != scene.entry_fen:

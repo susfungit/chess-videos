@@ -56,6 +56,9 @@ def _coerce_lessons(v):
 class NarrativePayload(StrictModel):
     """What the LLM returns for the narrative pass."""
 
+    # Flexible narrative pattern (Phase 3): e.g. "the sacrifice", "the collapse",
+    # "the positional squeeze", "the great escape" - or any honest description.
+    narrative_category: str = ""
     theme: str
     hook_idea: str          # concept for the cold open, not final narration
     hook_ply: int           # the hook shows the position BEFORE this ply

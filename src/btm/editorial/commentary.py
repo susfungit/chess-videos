@@ -106,21 +106,35 @@ def _normalize(beats: list[Beat], game: GameDoc, variations: VariationsDoc,
 
     # Order: hook, intro, body (by ply, with variations before their anchor and
     # challenge questions before reveals), lessons, outro.
+    # Detective beats travel as one block anchored after their critical ply.
+    inv_group: dict[str, float] = {}
+    for b in beats:
+        if b.kind == "detective" and b.investigation_id:
+            cur = inv_group.get(b.investigation_id, -1.0)
+            inv_group[b.investigation_id] = max(cur, float(b.anchor_ply or 0))
+
     def sort_key(pos_beat: tuple[int, Beat]):
         pos, beat = pos_beat
         kind_rank = {"hook": 0, "intro": 1, "lessons": 3, "outro": 4}
         if beat.kind in kind_rank:
             return (kind_rank[beat.kind], 0, 0, pos)
         if beat.plies:
-            return (2, min(beat.plies), 1, pos)
+            return (2, float(min(beat.plies)), 1, pos)
         if beat.kind == "variation" and beat.variation_id:
             line = next((l for l in variations.lines if l.variation_id == beat.variation_id), None)
             anchor = line.anchor_ply if line else 10_000
-            return (2, anchor, 0, pos)
+            return (2, float(anchor), 0, pos)
         if beat.kind == "challenge_question":
             # The reveal beat carries the ply; find it among the other beats.
-            return (2, _challenge_ply(beats, beat), 0, pos)
-        return (2, 10_000, 2, pos)
+            return (2, float(_challenge_ply(beats, beat)), 0, pos)
+        if beat.kind == "discussion":
+            # Discussed position is BEFORE its anchor move: after any variation,
+            # before the move itself.
+            return (2, float(beat.anchor_ply or 10_000), 0.6, pos)
+        if beat.kind == "detective" and beat.investigation_id:
+            # Right after the investigated mistake was shown.
+            return (2, inv_group.get(beat.investigation_id, 10_000.0) + 1, 0.1, pos)
+        return (2, 10_000.0, 2, pos)
 
     ordered = [b for _, b in sorted(enumerate(beats), key=sort_key)]
     for n, beat in enumerate(ordered, start=1):
@@ -147,6 +161,8 @@ def generate_commentary(
     llm: LLMProvider,
     log=lambda msg: None,
     initial_doc: CommentaryDoc | None = None,
+    collaboration=None,      # Phase 3: CollaborationDoc -> dialogue beats
+    investigations=None,     # Phase 3: InvestigationsDoc -> detective beats
 ) -> tuple[CommentaryDoc, CheckReport]:
     budgets = _chapter_budgets(narrative, moments, config.word_budget)
 
@@ -182,6 +198,30 @@ def generate_commentary(
             log(f"chapter {chapter.chapter_id} ({chapter.title}): {len(result.beats)} beats")
             beats.extend(result.beats)
 
+    if initial_doc is None:
+        from btm.editorial.prompts import detective_user_prompt, dialogue_user_prompt
+
+        for disc in (collaboration.discussions if collaboration else []):
+            result = llm.generate(
+                f"dialogue:{disc.discussion_id}", SYSTEM_BASE,
+                dialogue_user_prompt(game, analysis, disc, config),
+                BeatList, context={"discussion": disc, "game": game})
+            for b in result.beats:
+                b.kind, b.discussion_id, b.anchor_ply, b.plies = "discussion", disc.discussion_id, disc.ply_index, []
+            beats.extend(result.beats)
+            log(f"dialogue {disc.discussion_id}: {len(result.beats)} beats")
+        for inv in (investigations.investigations if investigations else []):
+            result = llm.generate(
+                f"detective:{inv.investigation_id}", SYSTEM_BASE,
+                detective_user_prompt(game, inv, config),
+                BeatList, context={"investigation": inv, "game": game})
+            for b in result.beats:
+                b.kind, b.investigation_id, b.plies = "detective", inv.investigation_id, []
+                if b.anchor_ply is None:
+                    b.anchor_ply = inv.critical_ply
+            beats.extend(result.beats)
+            log(f"detective {inv.investigation_id}: {len(result.beats)} beats")
+
     beats = _normalize(beats, game, variations, evidence)
     doc = CommentaryDoc(
         game_id=game.game_id, beats=beats,
@@ -191,7 +231,7 @@ def generate_commentary(
         total_words=sum(b.word_count() for b in beats),
     )
 
-    report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config)
+    report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config, collaboration=collaboration, investigations=investigations)
     rounds = 0
     while not report.ok and rounds < _MAX_REWRITE_ROUNDS:
         rounds += 1
@@ -228,7 +268,7 @@ def generate_commentary(
             doc.beats[idx] = fixed
         doc.beats = _normalize(doc.beats, game, variations, evidence)
         doc.total_words = sum(b.word_count() for b in doc.beats)
-        report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config)
+        report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config, collaboration=collaboration, investigations=investigations)
 
     # Budget-only trimming: shorten the longest beats, leave the rest intact.
     trim_rounds = 0
@@ -266,7 +306,7 @@ def generate_commentary(
             doc.beats[doc.beats.index(beat)] = fixed
         doc.beats = _normalize(doc.beats, game, variations, evidence)
         doc.total_words = sum(b.word_count() for b in doc.beats)
-        report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config)
+        report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config, collaboration=collaboration, investigations=investigations)
 
     if not report.ok:
         raise ScriptError(report, doc)

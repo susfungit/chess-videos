@@ -101,6 +101,11 @@
   },
   "additionalProperties": false,
   "properties": {
+    "narrative_category": {
+      "default": "",
+      "title": "Narrative Category",
+      "type": "string"
+    },
     "theme": {
       "title": "Theme",
       "type": "string"

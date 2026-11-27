@@ -1,0 +1,84 @@
+{
+  "$defs": {
+    "ExplorerProposal": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor_ply": {
+          "title": "Anchor Ply",
+          "type": "integer"
+        },
+        "uci_moves": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Uci Moves",
+          "type": "array"
+        },
+        "purpose": {
+          "enum": [
+            "better_was",
+            "tempting_alternative",
+            "teaching",
+            "pgn_annotation"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "split_screen": {
+          "default": false,
+          "title": "Split Screen",
+          "type": "boolean"
+        },
+        "comparison_note": {
+          "default": "",
+          "title": "Comparison Note",
+          "type": "string"
+        },
+        "rationale": {
+          "default": "",
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "anchor_ply",
+        "uci_moves",
+        "purpose"
+      ],
+      "title": "ExplorerProposal",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "explorer",
+      "default": "explorer",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/ExplorerProposal"
+      },
+      "title": "Proposals",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id",
+    "proposals"
+  ],
+  "title": "ExplorerDoc",
+  "type": "object",
+  "$id": "btm-0.1/explorer.schema.json"
+}

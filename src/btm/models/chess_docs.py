@@ -164,6 +164,8 @@ class Challenge(StrictModel):
     acceptable_uci: list[str] = Field(default_factory=list)
     acceptable_san: list[str] = Field(default_factory=list)
     difficulty: Literal["easy", "medium", "hard"] = "medium"
+    category: Literal["opening understanding", "tactical awareness", "calculation",
+                      "defensive thinking", "strategic planning", "endgame technique"] = "tactical awareness"
     hold_seconds: float = 6.0
     rationale: str            # why this position was selected (machine reason, not narration)
 

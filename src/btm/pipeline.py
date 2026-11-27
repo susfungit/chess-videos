@@ -206,6 +206,70 @@ def load_historical_facts(config: ProductionConfig) -> Optional[HistoricalFactsD
     return read_artifact(HistoricalFactsDoc, path)
 
 
+def run_phase3_stages(
+    run: Run,
+    game: GameDoc,
+    analysis: AnalysisDoc,
+    evidence: EvidenceDoc,
+    moments: MomentsDoc,
+    variations: VariationsDoc,
+    config: ProductionConfig,
+):
+    """Phase 3 agent investigations: explorer -> collaboration -> detective.
+
+    Returns (variations, collaboration|None, investigations|None). Artifacts
+    and execution traces are persisted; spend is capped by phase3.max_agent_usd
+    and recorded in the manifest.
+    """
+    from btm.agents.orchestrate import (
+        build_traces_doc, run_collaboration, run_detective, run_explorer)
+    from btm.agents.tools import ToolRegistry
+    from btm.providers.llm import get_llm_provider
+
+    p3 = config.phase3
+    if not p3.any_agents:
+        return variations, None, None
+
+    llm = get_llm_provider(config.llm)
+    usage0 = (llm.usage.input_tokens, llm.usage.output_tokens, llm.usage.cost_usd)
+    tools = ToolRegistry(game, analysis, evidence, variations, config.engine,
+                         p3.agent_budget, cache_dir=CACHE_DIR / "engine")
+    collaboration = None
+    investigations = None
+    traces = []
+    limits: list[str] = []
+    t0 = time.time()
+    try:
+        if p3.variation_explorer:
+            variations, explorer_doc, tr = run_explorer(
+                game, analysis, moments, variations, config, llm, tools, log=log)
+            traces += tr
+            write_artifact(explorer_doc, run.path("analysis", "explorer_proposals.json"))
+            write_artifact(variations, run.path("analysis", "candidate_variations.json"))
+        if p3.dual_commentators:
+            collaboration, tr = run_collaboration(game, analysis, moments, config, llm, tools, log=log)
+            traces += tr
+            limits += collaboration.limits_hit
+            write_artifact(collaboration, run.path("analysis", "commentator_analyses.json"))
+        if p3.chess_detective:
+            investigations, tr = run_detective(game, analysis, moments, config, llm, tools, log=log)
+            traces += tr
+            write_artifact(investigations, run.path("analysis", "detective_investigations.json"))
+    finally:
+        tools.close()
+        if llm.usage.cost_usd - usage0[2] > 0:
+            try:
+                run.add_cost("agents", llm.usage.cost_usd - usage0[2])
+            except RuntimeError as exc:
+                log(str(exc))
+        traces_doc = build_traces_doc(game.game_id, traces, tools, llm, usage0, limits)
+        write_artifact(traces_doc, run.path("traces", "agent_execution.json"))
+    log(f"agents: {len(traces)} runs, {tools.tool_calls} tool calls, "
+        f"{tools.engine_searches} engine searches, ${llm.usage.cost_usd - usage0[2]:.3f}, "
+        f"{time.time() - t0:.0f}s")
+    return variations, collaboration, investigations
+
+
 def run_script_stages(
     run: Run,
     game: GameDoc,
@@ -214,6 +278,8 @@ def run_script_stages(
     moments: MomentsDoc,
     variations: VariationsDoc,
     config: ProductionConfig,
+    collaboration=None,
+    investigations=None,
 ) -> tuple[NarrativeDoc, CommentaryDoc, CheckReport]:
     """Milestone 2: narrative -> commentary -> verification (LLM calls)."""
     from btm.editorial import generate_commentary, generate_narrative
@@ -230,6 +296,11 @@ def run_script_stages(
         "facts": config.historical_facts_path,
         "challenges": [c.model_dump() for c in moments.challenges],
         "anchors": [a.model_dump() for a in moments.variation_anchors],
+        "discussions": ([d.discussion_id for d in collaboration.discussions]
+                        if collaboration else []),
+        "investigations": ([i.investigation_id for i in investigations.investigations]
+                           if investigations else []),
+        "variation_ids": [l.variation_id for l in variations.lines],
     }, sort_keys=True, default=str)
     d = _digest(game.source_sha256, script_inputs, "script-v2")
     narrative_path = run.path("content", "narrative.json")
@@ -277,7 +348,7 @@ def run_script_stages(
 
         commentary, report = generate_commentary(
             game, analysis, evidence, moments, variations, narrative, facts, config, llm, log=log,
-            initial_doc=initial_doc,
+            initial_doc=initial_doc, collaboration=collaboration, investigations=investigations,
         )
         failed_path.unlink(missing_ok=True)
     except Exception as exc:
@@ -320,6 +391,8 @@ def run_media_stages(
     config: ProductionConfig,
     through: str = "video",
     evidence: Optional[EvidenceDoc] = None,
+    collaboration=None,
+    investigations=None,
 ):
     """Milestones 3-4: storyboard -> TTS -> timeline -> mix -> render -> report."""
     from btm.media.master import encode_master
@@ -338,7 +411,8 @@ def run_media_stages(
     # ---- storyboard (deterministic, cheap - always recompute)
     t0 = time.time()
     storyboard = plan_storyboard(game, commentary, narrative, moments, variations, config,
-                                 analysis=analysis, evidence=evidence)
+                                 analysis=analysis, evidence=evidence,
+                                 collaboration=collaboration, investigations=investigations)
     write_artifact(storyboard, run.path("content", "storyboard.json"))
     timings["storyboard"] = round(time.time() - t0, 2)
     log(f"storyboard: {len(storyboard.scenes)} scenes")

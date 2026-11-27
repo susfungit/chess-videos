@@ -51,7 +51,10 @@
             "challenge",
             "variation",
             "lessons",
-            "outro"
+            "outro",
+            "parallel",
+            "detective",
+            "discussion"
           ],
           "title": "Type",
           "type": "string"
@@ -99,6 +102,30 @@
           ],
           "default": null,
           "title": "Challenge Id"
+        },
+        "discussion_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discussion Id"
+        },
+        "investigation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Investigation Id"
         },
         "beat_ids": {
           "items": {
@@ -149,7 +176,14 @@
             "show_position",
             "show_card",
             "restore_board",
-            "clear_overlays"
+            "clear_overlays",
+            "split_start",
+            "split_end",
+            "focus_board",
+            "rewind",
+            "heatmap",
+            "route",
+            "speaker"
           ],
           "title": "Type",
           "type": "string"

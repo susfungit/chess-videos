@@ -129,7 +129,14 @@
             "show_position",
             "show_card",
             "restore_board",
-            "clear_overlays"
+            "clear_overlays",
+            "split_start",
+            "split_end",
+            "focus_board",
+            "rewind",
+            "heatmap",
+            "route",
+            "speaker"
           ],
           "title": "Type",
           "type": "string"

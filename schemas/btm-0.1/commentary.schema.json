@@ -16,7 +16,9 @@
             "challenge_reveal",
             "variation",
             "lessons",
-            "outro"
+            "outro",
+            "discussion",
+            "detective"
           ],
           "title": "Kind",
           "type": "string"
@@ -63,6 +65,42 @@
           ],
           "default": null,
           "title": "Challenge Id"
+        },
+        "discussion_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discussion Id"
+        },
+        "investigation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Investigation Id"
+        },
+        "anchor_ply": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anchor Ply"
         },
         "speaker": {
           "default": "narrator",

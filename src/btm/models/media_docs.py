@@ -64,6 +64,8 @@ class Scene(StrictModel):
     exit_fen: str
     variation_id: Optional[str] = None
     challenge_id: Optional[str] = None
+    discussion_id: Optional[str] = None       # Phase 3
+    investigation_id: Optional[str] = None    # Phase 3
     beat_ids: list[str]
     events: list[SceneEvent]
 

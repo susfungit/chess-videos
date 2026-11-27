@@ -54,7 +54,8 @@ def _answer_leak(question_text: str, answer_san: str) -> bool:
 class Verifier:
     def __init__(self, game: GameDoc, analysis: AnalysisDoc, evidence: EvidenceDoc,
                  moments: MomentsDoc, variations: VariationsDoc,
-                 facts: HistoricalFactsDoc | None, config: ProductionConfig):
+                 facts: HistoricalFactsDoc | None, config: ProductionConfig,
+                 collaboration=None, investigations=None):
         self.game = game
         self.analysis = analysis
         self.evidence = evidence
@@ -62,8 +63,22 @@ class Verifier:
         self.variations = variations
         self.facts = facts
         self.config = config
+        self.collaboration = collaboration
+        self.investigations = investigations
         self.checks: list[CheckResult] = []
         self._mainline_sans = {_strip_san(p.san) for p in game.plies}
+
+    def _discussion(self, discussion_id):
+        if self.collaboration is None:
+            return None
+        return next((d for d in self.collaboration.discussions
+                     if d.discussion_id == discussion_id), None)
+
+    def _investigation(self, investigation_id):
+        if self.investigations is None:
+            return None
+        return next((i for i in self.investigations.investigations
+                     if i.investigation_id == investigation_id), None)
 
     def _add(self, check_id: str, status: str, message: str, beat_id: str | None = None) -> None:
         self.checks.append(CheckResult(check_id=check_id, status=status, message=message, beat_id=beat_id))
@@ -129,6 +144,21 @@ class Verifier:
             self._add("shape", "fail", "variation beat missing variation_id", beat.beat_id)
         if beat.kind.startswith("challenge") and not beat.challenge_id:
             self._add("shape", "fail", "challenge beat missing challenge_id", beat.beat_id)
+        if beat.kind == "discussion":
+            if not beat.discussion_id or beat.anchor_ply is None:
+                self._add("shape", "fail", "discussion beat needs discussion_id and anchor_ply",
+                          beat.beat_id)
+            elif self.collaboration is not None and self._discussion(beat.discussion_id) is None:
+                self._add("shape", "fail", f"unknown discussion {beat.discussion_id}", beat.beat_id)
+            if beat.speaker not in ("alex", "sam"):
+                self._add("shape", "fail", "discussion beats must be spoken by alex or sam",
+                          beat.beat_id)
+        if beat.kind == "detective":
+            if not beat.investigation_id:
+                self._add("shape", "fail", "detective beat missing investigation_id", beat.beat_id)
+            elif self.investigations is not None and self._investigation(beat.investigation_id) is None:
+                self._add("shape", "fail", f"unknown investigation {beat.investigation_id}",
+                          beat.beat_id)
 
     def _allowed_evidence_plies(self, beat: Beat) -> set[int]:
         if beat.plies:
@@ -143,6 +173,12 @@ class Verifier:
             ch = next((c for c in self.moments.challenges if c.challenge_id == beat.challenge_id), None)
             if ch:
                 return {ch.ply_index - 1}
+        if beat.kind == "discussion" and beat.anchor_ply is not None:
+            return {beat.anchor_ply - 1, beat.anchor_ply}
+        if beat.kind == "detective" and beat.investigation_id:
+            inv = self._investigation(beat.investigation_id)
+            if inv:
+                return set(inv.positions_examined) | {inv.critical_ply}
         if beat.kind == "hook":
             return set(range(len(self.game.plies)))  # hook may reference the shown position
         return set()
@@ -231,6 +267,8 @@ class Verifier:
                               beat.beat_id)
 
     def _check_keywords(self, beat: Beat) -> None:
+        # discussion/detective content is verified at the document level
+        # (findings, lines and investigations are tool-validated upstream).
         if beat.kind not in ("move", "challenge_reveal"):
             return
         text = " " + beat.spoken_text().lower() + " "
@@ -308,6 +346,27 @@ class Verifier:
                     allowed.update(_strip_san(s) for s in cand.pv_san[:4])
         if beat.kind in ("lessons", "outro", "hook", "intro"):
             allowed |= self._mainline_sans
+        if beat.kind == "discussion" and beat.anchor_ply is not None:
+            p = beat.anchor_ply
+            allowed.add(_strip_san(self.game.plies[p].san))
+            for cand in self.analysis.plies[p].candidates:
+                allowed.add(_strip_san(cand.san))
+                allowed.update(_strip_san(s) for s in cand.pv_san[:4])
+            disc = self._discussion(beat.discussion_id or "")
+            if disc:
+                for finding in (disc.finding_alex, disc.finding_sam):
+                    for line in finding.proposed_lines:
+                        allowed.update(_strip_san(s) for s in line.san_line)
+        if beat.kind == "detective" and beat.investigation_id:
+            inv = self._investigation(beat.investigation_id)
+            if inv:
+                for p in list(inv.positions_examined) + [inv.critical_ply]:
+                    if 0 <= p < len(self.game.plies):
+                        allowed.add(_strip_san(self.game.plies[p].san))
+                        for cand in self.analysis.plies[p].candidates:
+                            allowed.add(_strip_san(cand.san))
+                for line in inv.alternatives:
+                    allowed.update(_strip_san(s) for s in line.san_line)
         return allowed
 
     def _check_sans(self, beat: Beat) -> None:
@@ -379,5 +438,7 @@ class Verifier:
 
 def verify_commentary(doc: CommentaryDoc, game: GameDoc, analysis: AnalysisDoc,
                       evidence: EvidenceDoc, moments: MomentsDoc, variations: VariationsDoc,
-                      facts: HistoricalFactsDoc | None, config: ProductionConfig) -> CheckReport:
-    return Verifier(game, analysis, evidence, moments, variations, facts, config).verify(doc)
+                      facts: HistoricalFactsDoc | None, config: ProductionConfig,
+                      collaboration=None, investigations=None) -> CheckReport:
+    return Verifier(game, analysis, evidence, moments, variations, facts, config,
+                    collaboration=collaboration, investigations=investigations).verify(doc)

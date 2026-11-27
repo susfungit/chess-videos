@@ -34,6 +34,17 @@ def _tick(sample_rate: int = SAMPLE_RATE) -> np.ndarray:
     return (sig * (10 ** (TICK_DB / 20)) * 32767).astype(np.int32)
 
 
+def _chime(sample_rate: int = SAMPLE_RATE) -> np.ndarray:
+    """A soft two-note synthetic chime (original asset, -28 dBFS)."""
+    n = int(0.5 * sample_rate)
+    t = np.arange(n) / sample_rate
+    sig = (np.sin(2 * np.pi * 660 * t) * np.exp(-t * 7)
+           + 0.6 * np.sin(2 * np.pi * 880 * t) * np.exp(-np.maximum(t - 0.12, 0) * 7)
+           * (t > 0.12))
+    sig /= np.max(np.abs(sig)) or 1.0
+    return (sig * (10 ** (-28.0 / 20)) * 32767).astype(np.int32)
+
+
 def build_mix(timeline: TimelineDoc, run_dir: Path, out_path: Path) -> Path:
     spf = SAMPLE_RATE // timeline.fps
     master = np.zeros(timeline.total_samples, dtype=np.int32)
@@ -44,13 +55,18 @@ def build_mix(timeline: TimelineDoc, run_dir: Path, out_path: Path) -> Path:
         master[clip.start_sample:clip.start_sample + n] += data[:n].astype(np.int32)
 
     tick = _tick()
+    chime = _chime()
     for ev in timeline.events:
-        if ev.type != "play_move":
+        if ev.type == "play_move":
+            sound = tick
+        elif ev.type in ("reveal_answer", "split_start"):
+            sound = chime  # subtle emphasis for reveals and signature transitions
+        else:
             continue
         start = ev.frame * spf
-        n = min(len(tick), timeline.total_samples - start)
+        n = min(len(sound), timeline.total_samples - start)
         if n > 0:
-            master[start:start + n] += tick[:n]
+            master[start:start + n] += sound[:n]
 
     clipped = np.clip(master, -32768, 32767).astype(np.int16)
     raw = out_path.with_suffix(".raw.wav")

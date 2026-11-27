@@ -39,7 +39,142 @@ class FakeLLMProvider:
             return self._chapter(context)  # type: ignore[return-value]
         if task == "rewrite_beat":
             return self._rewrite(context)  # type: ignore[return-value]
+        if task.startswith("dialogue:"):
+            return self._dialogue(context)  # type: ignore[return-value]
+        if task.startswith("detective:"):
+            return self._detective_narration(context)  # type: ignore[return-value]
         raise ValueError(f"fake provider: unknown task {task}")
+
+    # ------------------------------------------------------------ phase 3
+    def converse(self, task: str, system: str, messages: list[dict],
+                 context: dict | None = None) -> str:
+        """Scripted agent behavior: exercises the real tool loop deterministically."""
+        import json
+
+        self.usage.add(task, 0, 0, 0.0)
+        ctx = context or {}
+        round_no = int(ctx.get("_round", 1))
+        name = task.split(":", 1)[-1]
+
+        def last_tool_result(tool: str) -> dict:
+            for m in reversed(messages):
+                if m["role"] == "user" and m["content"].startswith(f"TOOL RESULT ({tool})"):
+                    try:
+                        return json.loads(m["content"].split(":", 1)[1])
+                    except (json.JSONDecodeError, IndexError):
+                        return {}
+            return {}
+
+        if name in ("alex", "sam"):
+            # State-driven (robust to interleaved error rounds): fetch
+            # candidates, then the position, then validate a line, then finish.
+            ply = int(ctx["ply_index"])
+            cands = last_tool_result("get_candidate_moves").get("candidates", [])
+            pos = last_tool_result("get_position")
+            check = last_tool_result("validate_variation")
+            if not cands:
+                return json.dumps({"action": "tool", "tool": "get_candidate_moves",
+                                   "args": {"ply_index": ply}})
+            if not pos:
+                return json.dumps({"action": "tool", "tool": "get_position",
+                                   "args": {"ply_index": ply}})
+            pick = cands[0] if name == "sam" or len(cands) < 2 else cands[1]
+            if not check:
+                return json.dumps({"action": "tool", "tool": "validate_variation",
+                                   "args": {"fen": pos.get("fen_before"),
+                                            "uci_moves": [pick["uci"]]}})
+            line = {"from_ply": ply, "uci_moves": [pick["uci"]],
+                    "san_line": check.get("san_line", []),
+                    "end_eval": check.get("end_eval") or check.get("end", ""),
+                    "purpose": "test", "validated": bool(check.get("legal"))}
+            stance = ("The position demands energy." if name == "alex"
+                      else "Quiet consolidation keeps control.")
+            return json.dumps({"action": "final", "result": {
+                "speaker": name, "ply_index": ply, "stance": stance,
+                "observations": [{"statement": f"top candidate here is {cands[0]['san']}",
+                                  "source": "tool:get_candidate_moves"}],
+                "proposed_lines": [line], "confidence": "medium"}})
+
+        if name.endswith("_review"):
+            speaker = name.split("_")[0]
+            return json.dumps({"action": "final", "result": {
+                "speaker": speaker,
+                "agreements": ["the engine's top line is sound"],
+                "challenges": [] if speaker == "alex" else [
+                    {"point": "the attack may be premature", "reason": "defensive resources exist",
+                     "requested_check": None}],
+                "verdict": "agreed on the essentials"}})
+
+        if name == "detective":
+            critical = int(ctx["critical_ply"])
+            if round_no == 1:
+                return json.dumps({"action": "tool", "tool": "get_position_evaluation",
+                                   "args": {"ply_index": critical}})
+            ev = last_tool_result("get_position_evaluation")
+            return json.dumps({"action": "final", "result": {
+                "schema_version": "btm-0.1", "kind": "investigation",
+                "game_id": ctx.get("game_id", "g"),
+                "investigation_id": f"inv_{critical}", "objective": "test objective",
+                "critical_ply": critical,
+                "positions_examined": [max(0, critical - 2), critical],
+                "observations": [{"statement": f"the move lost {ev.get('loss_win_prob', '?')} win points",
+                                  "source": "tool:get_position_evaluation"}],
+                "contributing_decisions": [
+                    {"ply_index": critical, "role": "immediate_cause",
+                     "explanation": "the mistake itself was the decisive moment",
+                     "sources": ["tool:get_position_evaluation"]}],
+                "alternatives": [], "confidence": "medium",
+                "limitations": "test fixture investigation",
+                "lessons": ["check forcing replies before committing"],
+                "recommended_visuals": []}})
+
+        if name == "explorer":
+            existing = ctx.get("existing")
+            proposals = []
+            for l in (existing.lines if existing else [])[:2]:
+                proposals.append({"anchor_ply": l.anchor_ply,
+                                  "uci_moves": [m.uci for m in l.moves],
+                                  "purpose": l.purpose, "split_screen": True,
+                                  "comparison_note": "test comparison",
+                                  "rationale": "kept automatic line"})
+            return json.dumps({"action": "final", "result": {
+                "schema_version": "btm-0.1", "kind": "explorer",
+                "game_id": ctx.get("game_id", "g"), "proposals": proposals}})
+
+        raise ValueError(f"fake converse: unknown agent task {task}")
+
+    def _dialogue(self, ctx: dict) -> BeatList:
+        disc = ctx["discussion"]
+        a_line = disc.finding_alex.proposed_lines
+        s_line = disc.finding_sam.proposed_lines
+        a_san = " ".join(a_line[0].san_line) if a_line else "the forcing try"
+        s_san = " ".join(s_line[0].san_line) if s_line else "the quiet path"
+        return BeatList(beats=[
+            Beat(beat_id="d1", kind="discussion", speaker="alex",
+                 discussion_id=disc.discussion_id, anchor_ply=disc.ply_index,
+                 clauses=[Clause(text=f"I love the energy of {a_san} here.")]),
+            Beat(beat_id="d2", kind="discussion", speaker="sam",
+                 discussion_id=disc.discussion_id, anchor_ply=disc.ply_index,
+                 clauses=[Clause(text=f"Tempting, but {s_san} keeps everything under control.")]),
+            Beat(beat_id="d3", kind="discussion", speaker="alex",
+                 discussion_id=disc.discussion_id, anchor_ply=disc.ply_index,
+                 clauses=[Clause(text="Fair enough. Back to the game.")]),
+        ])
+
+    def _detective_narration(self, ctx: dict) -> BeatList:
+        inv = ctx["investigation"]
+        earliest = min(inv.positions_examined)
+        return BeatList(beats=[
+            Beat(beat_id="t1", kind="detective", investigation_id=inv.investigation_id,
+                 anchor_ply=inv.critical_ply,
+                 clauses=[Clause(text="Where did this really go wrong? Let's rewind.")]),
+            Beat(beat_id="t2", kind="detective", investigation_id=inv.investigation_id,
+                 anchor_ply=earliest,
+                 clauses=[Clause(text="A few moves earlier, the warning signs were already there.")]),
+            Beat(beat_id="t3", kind="detective", investigation_id=inv.investigation_id,
+                 anchor_ply=inv.critical_ply,
+                 clauses=[Clause(text="The verdict: the final mistake was the decisive one.")]),
+        ])
 
     def _narrative(self, ctx: dict) -> NarrativePayload:
         game = ctx["game"]
