@@ -170,6 +170,47 @@ class BeatList(StrictModel):
     beats: list[Beat]
 
 
+# ---- lean generation schemas (the API rejects over-complex JSON schemas; the
+# ---- full Beat carries Phase 3 fields that generation tasks never need to
+# ---- produce - code sets them after conversion).
+
+class BeatDraft(StrictModel):
+    beat_id: str
+    kind: BeatKind
+    chapter_id: Optional[str] = None
+    plies: list[int] = Field(default_factory=list)
+    variation_id: Optional[str] = None
+    challenge_id: Optional[str] = None
+    speaker: str = "narrator"
+    clauses: list[Clause]
+    claims: list[Claim] = Field(default_factory=list)
+
+    def to_beat(self) -> "Beat":
+        return Beat(**self.model_dump())
+
+
+class DraftList(StrictModel):
+    beats: list[BeatDraft]
+
+
+class DialogueLine(StrictModel):
+    speaker: Literal["alex", "sam"]
+    text: str
+
+
+class DialogueList(StrictModel):
+    lines: list[DialogueLine]
+
+
+class DetectiveLine(StrictModel):
+    anchor_ply: int   # which examined position this line talks over
+    text: str
+
+
+class DetectiveList(StrictModel):
+    lines: list[DetectiveLine]
+
+
 class CommentaryDoc(Artifact):
     kind: Literal["commentary"] = "commentary"
     beats: list[Beat]

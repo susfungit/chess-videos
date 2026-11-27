@@ -226,9 +226,26 @@ def run_phase3_stages(
     from btm.agents.tools import ToolRegistry
     from btm.providers.llm import get_llm_provider
 
+    from btm.models.agent_docs import CollaborationDoc, InvestigationsDoc
+
     p3 = config.phase3
     if not p3.any_agents:
         return variations, None, None
+
+    # Completed agent investigations are expensive - reuse them on reruns.
+    d = _digest(game.source_sha256, p3.model_dump_json(), config.llm.model_dump_json(),
+                json.dumps(moments.key_moments),
+                json.dumps([c.model_dump() for c in moments.challenges]), "agents-v1")
+    collab_path = run.path("analysis", "commentator_analyses.json")
+    inv_path = run.path("analysis", "detective_investigations.json")
+    var_path = run.path("analysis", "candidate_variations.json")
+    if run.is_fresh("agents", d):
+        collaboration = read_artifact(CollaborationDoc, collab_path) if collab_path.exists() else None
+        investigations = read_artifact(InvestigationsDoc, inv_path) if inv_path.exists() else None
+        if var_path.exists():
+            variations = read_artifact(VariationsDoc, var_path)
+        log("agents: cached")
+        return variations, collaboration, investigations
 
     llm = get_llm_provider(config.llm)
     usage0 = (llm.usage.input_tokens, llm.usage.output_tokens, llm.usage.cost_usd)
@@ -264,6 +281,10 @@ def run_phase3_stages(
                 log(str(exc))
         traces_doc = build_traces_doc(game.game_id, traces, tools, llm, usage0, limits)
         write_artifact(traces_doc, run.path("traces", "agent_execution.json"))
+    run.receipt("agents", d, runs=len(traces), tool_calls=tools.tool_calls,
+                engine_searches=tools.engine_searches,
+                cost_usd=round(llm.usage.cost_usd - usage0[2], 4),
+                seconds=round(time.time() - t0, 1))
     log(f"agents: {len(traces)} runs, {tools.tool_calls} tool calls, "
         f"{tools.engine_searches} engine searches, ${llm.usage.cost_usd - usage0[2]:.3f}, "
         f"{time.time() - t0:.0f}s")

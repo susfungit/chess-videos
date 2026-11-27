@@ -14,6 +14,7 @@ import chess
 
 from btm.agents import personas
 from btm.agents.runtime import AgentRunError, AgentTrace, run_agent
+from btm.providers.llm import LLMError
 from btm.agents.tools import ToolRegistry
 from btm.config import ProductionConfig
 from btm.models import AnalysisDoc, EvidenceDoc, GameDoc, MomentsDoc, VariationsDoc
@@ -108,7 +109,7 @@ def run_collaboration(
                             f"Your final result's speaker must be \"{speaker}\" and "
                             f"ply_index must be {ply}.",
                     CommentatorFinding, context={"ply_index": ply, "speaker": speaker})
-            except AgentRunError as exc:
+            except (AgentRunError, LLMError) as exc:
                 log(f"collaboration: {exc}")
                 ok = False
                 break
@@ -137,7 +138,7 @@ def run_collaboration(
                           f"result's speaker must be \"{speaker}\".",
                         CommentatorReview, context={"ply_index": ply, "speaker": speaker,
                                                     "other_finding": findings[other]})
-                except AgentRunError as exc:
+                except (AgentRunError, LLMError) as exc:
                     log(f"collaboration review: {exc}")
                     continue
                 review.speaker = speaker
@@ -222,7 +223,7 @@ def run_detective(
             investigations.append(inv)
             log(f"detective: investigated ply {critical} - "
                 f"{len(inv.contributing_decisions)} decisions, confidence {inv.confidence}")
-        except AgentRunError as exc:
+        except (AgentRunError, LLMError) as exc:
             log(f"detective: {exc}")
     doc = InvestigationsDoc(game_id=game.game_id, investigations=investigations)
     return doc, traces
@@ -279,7 +280,7 @@ def run_explorer(
                                personas.EXPLORER, objective, ExplorerDoc,
                                context={"anchors": moments.variation_anchors,
                                         "existing": variations})
-    except AgentRunError as exc:
+    except (AgentRunError, LLMError) as exc:
         log(f"explorer: {exc}; keeping automatic variation selection")
         return variations, ExplorerDoc(game_id=game.game_id, proposals=[]), []
 

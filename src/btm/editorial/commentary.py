@@ -16,11 +16,16 @@ from btm.editorial.verify import verify_commentary
 from btm.models import AnalysisDoc, EvidenceDoc, GameDoc, MomentsDoc, VariationsDoc
 from btm.models.content_docs import (
     Beat,
+    BeatDraft,
     BeatList,
     CheckReport,
+    Clause,
     CommentaryDoc,
     Cue,
     CueParams,
+    DetectiveList,
+    DialogueList,
+    DraftList,
     HistoricalFactsDoc,
     NarrativeDoc,
 )
@@ -172,16 +177,19 @@ def generate_commentary(
         log(f"script: repairing previous attempt ({len(initial_doc.beats)} beats)")
         beats = [b.model_copy(deep=True) for b in initial_doc.beats]
     else:
+        # Generation uses lean draft schemas (the API rejects over-complex
+        # response schemas); drafts convert to full Beats, whose Phase 3
+        # fields are set programmatically below.
         framing_ctx = {"game": game, "narrative": narrative, "facts": facts, "moments": moments}
         framing = llm.generate(
             "framing", SYSTEM_BASE,
             framing_user_prompt(game, analysis, narrative, facts, len(moments.challenges),
                                 config, budgets["__framing__"]),
-            BeatList, context=framing_ctx,
+            DraftList, context=framing_ctx,
         )
         log(f"framing: {len(framing.beats)} beats")
 
-        beats = list(framing.beats)
+        beats = [d.to_beat() for d in framing.beats]
         for chapter in narrative.chapters:
             ch_vars = [l for l in variations.lines if chapter.start_ply <= l.anchor_ply <= chapter.end_ply]
             ch_chal = [c for c in moments.challenges if chapter.start_ply <= c.ply_index <= chapter.end_ply]
@@ -193,34 +201,38 @@ def generate_commentary(
                 chapter_user_prompt(game, analysis, evidence, chapter, ch_vars, ch_chal,
                                     narrative, config, budgets[chapter.chapter_id],
                                     importances=imp_by_ply),
-                BeatList, context=ctx,
+                DraftList, context=ctx,
             )
             log(f"chapter {chapter.chapter_id} ({chapter.title}): {len(result.beats)} beats")
-            beats.extend(result.beats)
+            beats.extend(d.to_beat() for d in result.beats)
 
     if initial_doc is None:
         from btm.editorial.prompts import detective_user_prompt, dialogue_user_prompt
 
-        for disc in (collaboration.discussions if collaboration else []):
+        for di, disc in enumerate(collaboration.discussions if collaboration else []):
             result = llm.generate(
                 f"dialogue:{disc.discussion_id}", SYSTEM_BASE,
                 dialogue_user_prompt(game, analysis, disc, config),
-                BeatList, context={"discussion": disc, "game": game})
-            for b in result.beats:
-                b.kind, b.discussion_id, b.anchor_ply, b.plies = "discussion", disc.discussion_id, disc.ply_index, []
-            beats.extend(result.beats)
-            log(f"dialogue {disc.discussion_id}: {len(result.beats)} beats")
+                DialogueList, context={"discussion": disc, "game": game})
+            for n, line in enumerate(result.lines[:6]):
+                beats.append(Beat(
+                    beat_id=f"dlg{di}_{n}", kind="discussion", speaker=line.speaker,
+                    discussion_id=disc.discussion_id, anchor_ply=disc.ply_index,
+                    clauses=[Clause(text=line.text)]))
+            log(f"dialogue {disc.discussion_id}: {len(result.lines)} lines")
         for inv in (investigations.investigations if investigations else []):
             result = llm.generate(
                 f"detective:{inv.investigation_id}", SYSTEM_BASE,
                 detective_user_prompt(game, inv, config),
-                BeatList, context={"investigation": inv, "game": game})
-            for b in result.beats:
-                b.kind, b.investigation_id, b.plies = "detective", inv.investigation_id, []
-                if b.anchor_ply is None:
-                    b.anchor_ply = inv.critical_ply
-            beats.extend(result.beats)
-            log(f"detective {inv.investigation_id}: {len(result.beats)} beats")
+                DetectiveList, context={"investigation": inv, "game": game})
+            allowed = set(inv.positions_examined) | {inv.critical_ply}
+            for n, line in enumerate(result.lines[:5]):
+                anchor = line.anchor_ply if line.anchor_ply in allowed else inv.critical_ply
+                beats.append(Beat(
+                    beat_id=f"det_{inv.investigation_id}_{n}", kind="detective",
+                    investigation_id=inv.investigation_id, anchor_ply=anchor,
+                    clauses=[Clause(text=line.text)]))
+            log(f"detective {inv.investigation_id}: {len(result.lines)} lines")
 
     beats = _normalize(beats, game, variations, evidence)
     doc = CommentaryDoc(
@@ -256,14 +268,16 @@ def generate_commentary(
             beat = doc.beat_by_id(beat_id)
             if beat is None:
                 continue
-            fixed = llm.generate(
+            draft = llm.generate(
                 "rewrite_beat", SYSTEM_BASE,
                 rewrite_user_prompt(game, analysis, evidence,
                                     json.dumps(beat.model_dump(), indent=2), errors, config),
-                Beat, context={"beat": beat, "errors": errors, "game": game, "evidence": evidence},
+                BeatDraft, context={"beat": beat, "errors": errors, "game": game, "evidence": evidence},
             )
-            fixed.beat_id = beat.beat_id
-            fixed.kind = beat.kind
+            fixed = draft.to_beat()
+            fixed.beat_id, fixed.kind = beat.beat_id, beat.kind
+            fixed.discussion_id, fixed.investigation_id = beat.discussion_id, beat.investigation_id
+            fixed.anchor_ply = beat.anchor_ply
             idx = doc.beats.index(beat)
             doc.beats[idx] = fixed
         doc.beats = _normalize(doc.beats, game, variations, evidence)
@@ -293,16 +307,19 @@ def generate_commentary(
             f"({doc.total_words} words, target {target_total})")
         for beat in to_trim:
             target = max(18, int(beat.word_count() * 0.55))
-            fixed = llm.generate(
+            draft = llm.generate(
                 "rewrite_beat", SYSTEM_BASE,
                 rewrite_user_prompt(game, analysis, evidence,
                                     json.dumps(beat.model_dump(), indent=2),
                                     [f"too long: shorten this beat to at most {target} words; keep the "
                                      "cues, keep only the claims your shorter text still makes"],
                                     config),
-                Beat, context={"beat": beat, "errors": ["too long"], "game": game, "evidence": evidence},
+                BeatDraft, context={"beat": beat, "errors": ["too long"], "game": game, "evidence": evidence},
             )
+            fixed = draft.to_beat()
             fixed.beat_id, fixed.kind = beat.beat_id, beat.kind
+            fixed.discussion_id, fixed.investigation_id = beat.discussion_id, beat.investigation_id
+            fixed.anchor_ply = beat.anchor_ply
             doc.beats[doc.beats.index(beat)] = fixed
         doc.beats = _normalize(doc.beats, game, variations, evidence)
         doc.total_words = sum(b.word_count() for b in doc.beats)

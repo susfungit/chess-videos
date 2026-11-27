@@ -9,11 +9,13 @@ from pydantic import BaseModel
 from btm.config import LLMConfig
 from btm.models.content_docs import (
     Beat,
+    BeatDraft,
     BeatList,
     Chapter,
     Claim,
     Clause,
     Cue,
+    DraftList,
     NarrativePayload,
     TurningPoint,
 )
@@ -143,37 +145,32 @@ class FakeLLMProvider:
 
         raise ValueError(f"fake converse: unknown agent task {task}")
 
-    def _dialogue(self, ctx: dict) -> BeatList:
+    def _dialogue(self, ctx: dict):
+        from btm.models.content_docs import DialogueLine, DialogueList
+
         disc = ctx["discussion"]
         a_line = disc.finding_alex.proposed_lines
         s_line = disc.finding_sam.proposed_lines
         a_san = " ".join(a_line[0].san_line) if a_line else "the forcing try"
         s_san = " ".join(s_line[0].san_line) if s_line else "the quiet path"
-        return BeatList(beats=[
-            Beat(beat_id="d1", kind="discussion", speaker="alex",
-                 discussion_id=disc.discussion_id, anchor_ply=disc.ply_index,
-                 clauses=[Clause(text=f"I love the energy of {a_san} here.")]),
-            Beat(beat_id="d2", kind="discussion", speaker="sam",
-                 discussion_id=disc.discussion_id, anchor_ply=disc.ply_index,
-                 clauses=[Clause(text=f"Tempting, but {s_san} keeps everything under control.")]),
-            Beat(beat_id="d3", kind="discussion", speaker="alex",
-                 discussion_id=disc.discussion_id, anchor_ply=disc.ply_index,
-                 clauses=[Clause(text="Fair enough. Back to the game.")]),
+        return DialogueList(lines=[
+            DialogueLine(speaker="alex", text=f"I love the energy of {a_san} here."),
+            DialogueLine(speaker="sam", text=f"Tempting, but {s_san} keeps everything under control."),
+            DialogueLine(speaker="alex", text="Fair enough. Back to the game."),
         ])
 
-    def _detective_narration(self, ctx: dict) -> BeatList:
+    def _detective_narration(self, ctx: dict):
+        from btm.models.content_docs import DetectiveLine, DetectiveList
+
         inv = ctx["investigation"]
         earliest = min(inv.positions_examined)
-        return BeatList(beats=[
-            Beat(beat_id="t1", kind="detective", investigation_id=inv.investigation_id,
-                 anchor_ply=inv.critical_ply,
-                 clauses=[Clause(text="Where did this really go wrong? Let's rewind.")]),
-            Beat(beat_id="t2", kind="detective", investigation_id=inv.investigation_id,
-                 anchor_ply=earliest,
-                 clauses=[Clause(text="A few moves earlier, the warning signs were already there.")]),
-            Beat(beat_id="t3", kind="detective", investigation_id=inv.investigation_id,
-                 anchor_ply=inv.critical_ply,
-                 clauses=[Clause(text="The verdict: the final mistake was the decisive one.")]),
+        return DetectiveList(lines=[
+            DetectiveLine(anchor_ply=inv.critical_ply,
+                          text="Where did this really go wrong? Let's rewind."),
+            DetectiveLine(anchor_ply=earliest,
+                          text="A few moves earlier, the warning signs were already there."),
+            DetectiveLine(anchor_ply=inv.critical_ply,
+                          text="The verdict: the final mistake was the decisive one."),
         ])
 
     def _narrative(self, ctx: dict) -> NarrativePayload:
@@ -197,25 +194,25 @@ class FakeLLMProvider:
             closing_idea="Recap the lessons.",
         )
 
-    def _framing(self, ctx: dict) -> BeatList:
+    def _framing(self, ctx: dict) -> DraftList:
         facts = ctx.get("facts")
         intro_claims = []
         intro_text = "Welcome to the game."
         if facts and facts.facts:
             intro_claims = [Claim(type="history", fact_id=facts.facts[0].fact_id)]
             intro_text = facts.facts[0].statement
-        return BeatList(beats=[
-            Beat(beat_id="hook", kind="hook",
+        return DraftList(beats=[
+            BeatDraft(beat_id="hook", kind="hook",
                  clauses=[Clause(text="Watch this position closely. What would you play?")]),
-            Beat(beat_id="intro", kind="intro",
+            BeatDraft(beat_id="intro", kind="intro",
                  clauses=[Clause(text=intro_text)], claims=intro_claims),
-            Beat(beat_id="lessons", kind="lessons",
+            BeatDraft(beat_id="lessons", kind="lessons",
                  clauses=[Clause(text=f"Lesson: {l.text}") for l in ctx["narrative"].lessons[:3]]),
-            Beat(beat_id="outro", kind="outro",
+            BeatDraft(beat_id="outro", kind="outro",
                  clauses=[Clause(text="Thanks for watching. How many challenges did you solve?")]),
         ])
 
-    def _chapter(self, ctx: dict) -> BeatList:
+    def _chapter(self, ctx: dict) -> DraftList:
         game = ctx["game"]
         evidence = ctx["evidence"]
         chapter: Chapter = ctx["chapter"]
@@ -230,12 +227,12 @@ class FakeLLMProvider:
             claims = [Claim(type="piece_on", evidence_id=ev.evidence_id)] if ev else []
             if ply.ply_index in challenge_plies:
                 ch = challenge_plies[ply.ply_index]
-                beats.append(Beat(
+                beats.append(BeatDraft(
                     beat_id=f"q{ply.ply_index}", kind="challenge_question",
                     chapter_id=chapter.chapter_id, challenge_id=ch.challenge_id,
                     clauses=[Clause(text="Here is a challenge. What is the strongest move? Pause if you need more time.")],
                 ))
-                beats.append(Beat(
+                beats.append(BeatDraft(
                     beat_id=f"r{ply.ply_index}", kind="challenge_reveal",
                     chapter_id=chapter.chapter_id, challenge_id=ch.challenge_id,
                     plies=[ply.ply_index],
@@ -244,7 +241,7 @@ class FakeLLMProvider:
                     claims=claims,
                 ))
             else:
-                beats.append(Beat(
+                beats.append(BeatDraft(
                     beat_id=f"m{ply.ply_index}", kind="move", chapter_id=chapter.chapter_id,
                     plies=[ply.ply_index],
                     clauses=[Clause(text=f"{side} plays {ply.san}.",
@@ -253,7 +250,7 @@ class FakeLLMProvider:
                 ))
             for line in variations:
                 if line.anchor_ply == ply.ply_index:
-                    beats.append(Beat(
+                    beats.append(BeatDraft(
                         beat_id=f"v{ply.ply_index}", kind="variation",
                         chapter_id=chapter.chapter_id, variation_id=line.variation_id,
                         clauses=[
@@ -262,11 +259,13 @@ class FakeLLMProvider:
                             Clause(text="Back to the game.")],
                         claims=[Claim(type="variation", variation_id=line.variation_id)],
                     ))
-        return BeatList(beats=beats)
+        return DraftList(beats=beats)
 
-    def _rewrite(self, ctx: dict) -> Beat:
+    def _rewrite(self, ctx: dict) -> BeatDraft:
         beat: Beat = ctx["beat"]
-        fixed = beat.model_copy(deep=True)
-        fixed.clauses = [Clause(text="The game continues.", cue=c.cue) for c in beat.clauses[:1]]
-        fixed.claims = []
-        return fixed
+        return BeatDraft(
+            beat_id=beat.beat_id, kind=beat.kind, chapter_id=beat.chapter_id,
+            plies=list(beat.plies), variation_id=beat.variation_id,
+            challenge_id=beat.challenge_id, speaker=beat.speaker,
+            clauses=[Clause(text="The game continues.", cue=c.cue) for c in beat.clauses[:1]],
+            claims=[])

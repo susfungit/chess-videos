@@ -272,10 +272,9 @@ spoken dialogue for the video. The position on screen is BEFORE {ply_label(game,
 THE VERIFIED DISCUSSION (the only material you may use):
 {discussion.model_dump_json(indent=1)}
 
-OUTPUT: 3-6 beats of kind "discussion", alternating speakers, each beat:
+OUTPUT: 3-6 dialogue lines, alternating speakers, each line:
 - speaker: "alex" or "sam" (match whose point it voices)
-- discussion_id: "{discussion.discussion_id}", anchor_ply: {ply}, plies: [] (empty)
-- 1-2 clauses of natural speech, 12-40 words per beat. Alex is energetic and
+- text: natural speech, 12-40 words. Alex is energetic and
   tactical; Sam is calm and positional. Real colleagues, not a script-reading
   pair: they may agree, build on each other, or push back - exactly as the
   discussion's resolution records. If the resolution lists unresolved points,
@@ -285,8 +284,7 @@ OUTPUT: 3-6 beats of kind "discussion", alternating speakers, each beat:
   or the actual move {game.plies[ply].san}. Do not reveal that {game.plies[ply].san}
   is what will actually be played.
 - End on a natural hand-back to the game.
-Claims: none required - every statement must still stay within the discussion's
-verified content. beat_id: short unique strings. No cues."""
+Every statement must stay within the discussion's verified content."""
 
 
 def detective_user_prompt(game: GameDoc, investigation, config: ProductionConfig) -> str:
@@ -298,18 +296,16 @@ watches as the board rewinds to earlier positions.
 THE VERIFIED INVESTIGATION (the only material you may use):
 {investigation.model_dump_json(indent=1)}
 
-OUTPUT: 3-5 beats of kind "detective", speaker "narrator", each:
-- investigation_id: "{investigation.investigation_id}",
-  anchor_ply: the ply_index of the position that beat discusses (from
-  positions_examined / contributing_decisions), plies: [] (empty)
-- 1-3 clauses, 15-45 words per beat. Structure: (1) pose the question from the
+OUTPUT: 3-5 narration lines, each:
+- anchor_ply: the ply_index of the position that line talks over (from
+  positions_examined / contributing_decisions)
+- text: 15-45 words. Structure: (1) pose the question from the
   objective, (2) walk the earlier evidence in chronological order, (3) verdict:
   immediate cause vs contributing factors, honestly reflecting the
   investigation's confidence and limitations. Speculative points must sound
   speculative ("may have", "perhaps"). Never claim to know what the player thought.
 - Only name moves that appear in the investigation or the mainline moves at the
-  plies being discussed.
-beat_id: short unique strings. No cues (the Director stages the rewind visuals)."""
+  plies being discussed. (The Director stages the rewind visuals.)"""
 
 
 # ------------------------------------------------------------------ rewrite
