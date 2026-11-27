@@ -110,6 +110,103 @@ def _attack_facts(c: _Collector, after: chess.Board, move: chess.Move) -> None:
                   [_sq(move.to_square), _sq(target_sq)])
 
 
+_SLIDERS = (chess.BISHOP, chess.ROOK, chess.QUEEN)
+
+
+def _value(piece: chess.Piece) -> int:
+    return 100 if piece.piece_type == chess.KING else _VALUES.get(piece.piece_type, 0)
+
+
+def _tactic_facts(c: _Collector, before: chess.Board, after: chess.Board, move: chess.Move) -> None:
+    """Fork / skewer / discovered attack / defensive resource created by the
+    move just played. All are geometric relationships (a capture may still be
+    illegal because of pins etc.); params carry geometric=True to say so."""
+    piece = after.piece_at(move.to_square)
+    if piece is None:
+        return
+    mover = piece.color
+    mover_name = _side(mover)
+
+    # FORK: the moved piece attacks two or more valuable targets at once.
+    targets = [
+        (sq, t) for sq in after.attacks(move.to_square)
+        if (t := after.piece_at(sq)) and t.color != mover
+        and (t.piece_type == chess.KING or _VALUES.get(t.piece_type, 0) >= 3)
+    ]
+    if len(targets) >= 2:
+        names = " and ".join(f"the {_PIECE_NAMES[t.piece_type]} on {_sq(sq)}" for sq, t in targets[:3])
+        c.add("fork", f"fork_{_sq(move.to_square)}",
+              f"the {mover_name} {_PIECE_NAMES[piece.piece_type]} on {_sq(move.to_square)} forks {names}",
+              {"side": mover_name, "piece": _PIECE_NAMES[piece.piece_type],
+               "square": _sq(move.to_square), "targets": " ".join(_sq(sq) for sq, _ in targets),
+               "geometric": True},
+              [_sq(move.to_square)] + [_sq(sq) for sq, _ in targets])
+
+    # DISCOVERED ATTACK: moving away opened a line for another piece.
+    for s in chess.SquareSet(after.occupied_co[mover]):
+        p = after.piece_at(s)
+        if p is None or p.piece_type not in _SLIDERS or s == move.to_square:
+            continue
+        for t_sq in after.attacks(s):
+            t = after.piece_at(t_sq)
+            if (t is None or t.color == mover
+                    or (t.piece_type != chess.KING and _VALUES.get(t.piece_type, 0) < 3)):
+                continue
+            ray = chess.SquareSet.between(s, t_sq)
+            if move.from_square in ray and move.to_square not in ray and t_sq not in before.attacks(s):
+                c.add("discovered_attack", f"disc_{_sq(s)}",
+                      f"moving the {_PIECE_NAMES[piece.piece_type]} uncovered an attack: the {mover_name} "
+                      f"{_PIECE_NAMES[p.piece_type]} on {_sq(s)} now attacks the "
+                      f"{_PIECE_NAMES[t.piece_type]} on {_sq(t_sq)}",
+                      {"side": mover_name, "attacker_square": _sq(s), "target_square": _sq(t_sq),
+                       "geometric": True},
+                      [_sq(s), _sq(move.from_square), _sq(t_sq)])
+
+    # SKEWER: a slider attacks a high-value piece with a lesser piece behind it.
+    for s in chess.SquareSet(after.occupied_co[mover]):
+        p = after.piece_at(s)
+        if p is None or p.piece_type not in _SLIDERS:
+            continue
+        for t_sq in after.attacks(s):
+            front = after.piece_at(t_sq)
+            if front is None or front.color == mover or _value(front) < 5:
+                continue
+            df = (chess.square_file(t_sq) > chess.square_file(s)) - (chess.square_file(t_sq) < chess.square_file(s))
+            dr = (chess.square_rank(t_sq) > chess.square_rank(s)) - (chess.square_rank(t_sq) < chess.square_rank(s))
+            f, r = chess.square_file(t_sq) + df, chess.square_rank(t_sq) + dr
+            while 0 <= f <= 7 and 0 <= r <= 7:
+                behind_sq = chess.square(f, r)
+                behind = after.piece_at(behind_sq)
+                if behind is not None:
+                    if (behind.color != mover and 3 <= _value(behind) < _value(front)):
+                        c.add("skewer", f"skw_{_sq(s)}",
+                              f"the {mover_name} {_PIECE_NAMES[p.piece_type]} on {_sq(s)} skewers the "
+                              f"{_PIECE_NAMES[front.piece_type]} on {_sq(t_sq)} against the "
+                              f"{_PIECE_NAMES[behind.piece_type]} on {_sq(behind_sq)}",
+                              {"side": mover_name, "attacker_square": _sq(s),
+                               "front_square": _sq(t_sq), "behind_square": _sq(behind_sq),
+                               "geometric": True},
+                              [_sq(s), _sq(t_sq), _sq(behind_sq)])
+                    break
+                f += df
+                r += dr
+
+    # DEFENSIVE RESOURCE: the moved piece now protects a friendly piece under attack.
+    defended = 0
+    for sq in after.attacks(move.to_square):
+        t = after.piece_at(sq)
+        if t and t.color == mover and t.piece_type != chess.KING and after.attackers(not mover, sq):
+            c.add("defense", f"def_{_sq(sq)}",
+                  f"the {mover_name} {_PIECE_NAMES[piece.piece_type]} on {_sq(move.to_square)} "
+                  f"defends the attacked {_PIECE_NAMES[t.piece_type]} on {_sq(sq)}",
+                  {"side": mover_name, "defender_square": _sq(move.to_square),
+                   "defended_square": _sq(sq)},
+                  [_sq(move.to_square), _sq(sq)])
+            defended += 1
+            if defended >= 2:
+                break
+
+
 def _pin_facts(c: _Collector, board: chess.Board) -> None:
     for color in (chess.WHITE, chess.BLACK):
         king_sq = board.king(color)
@@ -310,6 +407,7 @@ def extract_evidence(game: GameDoc) -> EvidenceDoc:
         c = _Collector(ply.ply_index)
         _event_facts(c, before, board, move)
         _attack_facts(c, board, move)
+        _tactic_facts(c, before, board, move)
         _pin_facts(c, board)
         _hanging_facts(c, board)
         _file_facts(c, board)

@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "ReportCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "check_id": {
+          "title": "Check Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "warn",
+            "fail"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check_id",
+        "status",
+        "message"
+      ],
+      "title": "ReportCheck",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "report",
+      "default": "report",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/ReportCheck"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "coverage_percent": {
+      "title": "Coverage Percent",
+      "type": "number"
+    },
+    "scene_count": {
+      "title": "Scene Count",
+      "type": "integer"
+    },
+    "variation_count": {
+      "title": "Variation Count",
+      "type": "integer"
+    },
+    "challenge_count": {
+      "title": "Challenge Count",
+      "type": "integer"
+    },
+    "total_words": {
+      "title": "Total Words",
+      "type": "integer"
+    },
+    "duration_seconds": {
+      "title": "Duration Seconds",
+      "type": "number"
+    },
+    "costs_usd": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Costs Usd",
+      "type": "object"
+    },
+    "timings_seconds": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Timings Seconds",
+      "type": "object"
+    },
+    "outputs": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Outputs",
+      "type": "object"
+    },
+    "ready": {
+      "title": "Ready",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "game_id",
+    "checks",
+    "coverage_percent",
+    "scene_count",
+    "variation_count",
+    "challenge_count",
+    "total_words",
+    "duration_seconds",
+    "costs_usd",
+    "timings_seconds",
+    "outputs",
+    "ready"
+  ],
+  "title": "ReportDoc",
+  "type": "object",
+  "$id": "btm-0.1/report.schema.json"
+}

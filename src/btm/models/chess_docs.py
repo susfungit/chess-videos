@@ -110,6 +110,8 @@ EvidenceType = Literal[
     "pin", "hanging", "attack", "defense", "open_file", "rook_on_open_file",
     "passed_pawn", "isolated_pawn", "doubled_pawn", "development", "castling_rights",
     "king_exposure", "forced_move", "phase", "piece_on", "mate_threat",
+    # tactical patterns (Phase 2)
+    "fork", "skewer", "discovered_attack",
 ]
 
 
@@ -157,6 +159,11 @@ class Challenge(StrictModel):
     question_type: Literal["find_best_move", "find_mate", "find_combination", "only_defense"]
     answer_uci: str
     answer_san: str
+    # Every move the engine rates within tolerance of best - "the" answer is
+    # only called unique when this list has exactly one entry.
+    acceptable_uci: list[str] = Field(default_factory=list)
+    acceptable_san: list[str] = Field(default_factory=list)
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
     hold_seconds: float = 6.0
     rationale: str            # why this position was selected (machine reason, not narration)
 

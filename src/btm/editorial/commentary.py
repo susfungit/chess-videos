@@ -132,10 +132,12 @@ def generate_commentary(
         ch_chal = [c for c in moments.challenges if chapter.start_ply <= c.ply_index <= chapter.end_ply]
         ctx = {"game": game, "analysis": analysis, "evidence": evidence, "chapter": chapter,
                "variations": ch_vars, "challenges": ch_chal, "narrative": narrative}
+        imp_by_ply = {i.ply_index: i.score for i in moments.importances}
         result = llm.generate(
             f"chapter:{chapter.chapter_id}", SYSTEM_BASE,
             chapter_user_prompt(game, analysis, evidence, chapter, ch_vars, ch_chal,
-                                narrative, config, budgets[chapter.chapter_id]),
+                                narrative, config, budgets[chapter.chapter_id],
+                                importances=imp_by_ply),
             BeatList, context=ctx,
         )
         log(f"chapter {chapter.chapter_id} ({chapter.title}): {len(result.beats)} beats")

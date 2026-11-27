@@ -1,0 +1,415 @@
+{
+  "$defs": {
+    "Beat": {
+      "additionalProperties": false,
+      "properties": {
+        "beat_id": {
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "hook",
+            "intro",
+            "move",
+            "challenge_question",
+            "challenge_reveal",
+            "variation",
+            "lessons",
+            "outro"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "chapter_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chapter Id"
+        },
+        "plies": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Plies",
+          "type": "array"
+        },
+        "variation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variation Id"
+        },
+        "challenge_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Challenge Id"
+        },
+        "speaker": {
+          "default": "narrator",
+          "title": "Speaker",
+          "type": "string"
+        },
+        "clauses": {
+          "items": {
+            "$ref": "#/$defs/Clause"
+          },
+          "title": "Clauses",
+          "type": "array"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "title": "Claims",
+          "type": "array"
+        }
+      },
+      "required": [
+        "beat_id",
+        "kind",
+        "clauses"
+      ],
+      "title": "Beat",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "capture",
+            "check",
+            "mate",
+            "castle",
+            "promotion",
+            "en_passant",
+            "pin",
+            "hanging",
+            "attack",
+            "defense",
+            "material",
+            "development",
+            "castling_rights",
+            "open_file",
+            "rook_on_open_file",
+            "passed_pawn",
+            "isolated_pawn",
+            "doubled_pawn",
+            "king_exposure",
+            "forced_move",
+            "mate_threat",
+            "piece_on",
+            "phase",
+            "fork",
+            "skewer",
+            "discovered_attack",
+            "eval",
+            "best_move",
+            "variation",
+            "history"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "evidence_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Id"
+        },
+        "variation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variation Id"
+        },
+        "fact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fact Id"
+        },
+        "params": {
+          "$ref": "#/$defs/ClaimParams"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "ClaimParams": {
+      "additionalProperties": false,
+      "description": "Typed parameters - strict structured output forbids free-form dicts.",
+      "properties": {
+        "leader": {
+          "anyOf": [
+            {
+              "enum": [
+                "white",
+                "black",
+                "equal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Leader"
+        },
+        "ply": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ply"
+        }
+      },
+      "title": "ClaimParams",
+      "type": "object"
+    },
+    "Clause": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "cue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Clause",
+      "type": "object"
+    },
+    "Cue": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "play_move",
+            "play_variation_move",
+            "highlight",
+            "arrow",
+            "reveal"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/CueParams"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Cue",
+      "type": "object"
+    },
+    "CueParams": {
+      "additionalProperties": false,
+      "properties": {
+        "ply": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ply"
+        },
+        "move_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Move Index"
+        },
+        "squares": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Squares"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "enum": [
+                "red",
+                "green",
+                "amber",
+                "blue"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Color"
+        },
+        "from_square": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Square"
+        },
+        "to_square": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Square"
+        },
+        "what": {
+          "anyOf": [
+            {
+              "enum": [
+                "eval",
+                "answer"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What"
+        }
+      },
+      "title": "CueParams",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "commentary",
+      "default": "commentary",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "beats": {
+      "items": {
+        "$ref": "#/$defs/Beat"
+      },
+      "title": "Beats",
+      "type": "array"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "total_words": {
+      "default": 0,
+      "title": "Total Words",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "game_id",
+    "beats",
+    "model",
+    "prompt_version"
+  ],
+  "title": "CommentaryDoc",
+  "type": "object",
+  "$id": "btm-0.1/commentary.schema.json"
+}

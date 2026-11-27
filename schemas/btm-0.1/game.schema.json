@@ -1,0 +1,241 @@
+{
+  "$defs": {
+    "PlyRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "fullmove_number": {
+          "title": "Fullmove Number",
+          "type": "integer"
+        },
+        "side": {
+          "enum": [
+            "white",
+            "black"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "san": {
+          "title": "San",
+          "type": "string"
+        },
+        "uci": {
+          "title": "Uci",
+          "type": "string"
+        },
+        "fen_before": {
+          "title": "Fen Before",
+          "type": "string"
+        },
+        "fen_after": {
+          "title": "Fen After",
+          "type": "string"
+        },
+        "is_capture": {
+          "default": false,
+          "title": "Is Capture",
+          "type": "boolean"
+        },
+        "is_check": {
+          "default": false,
+          "title": "Is Check",
+          "type": "boolean"
+        },
+        "is_mate": {
+          "default": false,
+          "title": "Is Mate",
+          "type": "boolean"
+        },
+        "is_castle": {
+          "default": false,
+          "title": "Is Castle",
+          "type": "boolean"
+        },
+        "is_en_passant": {
+          "default": false,
+          "title": "Is En Passant",
+          "type": "boolean"
+        },
+        "promotion": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Promotion"
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comment"
+        },
+        "nags": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Nags",
+          "type": "array"
+        },
+        "clock_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clock Seconds"
+        }
+      },
+      "required": [
+        "ply_index",
+        "fullmove_number",
+        "side",
+        "san",
+        "uci",
+        "fen_before",
+        "fen_after"
+      ],
+      "title": "PlyRecord",
+      "type": "object"
+    },
+    "VariationSeed": {
+      "additionalProperties": false,
+      "description": "A variation present in the source PGN annotations.",
+      "properties": {
+        "parent_ply": {
+          "title": "Parent Ply",
+          "type": "integer"
+        },
+        "san_moves": {
+          "items": {
+            "type": "string"
+          },
+          "title": "San Moves",
+          "type": "array"
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comment"
+        }
+      },
+      "required": [
+        "parent_ply",
+        "san_moves"
+      ],
+      "title": "VariationSeed",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "game",
+      "default": "game",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "source_name": {
+      "title": "Source Name",
+      "type": "string"
+    },
+    "source_sha256": {
+      "title": "Source Sha256",
+      "type": "string"
+    },
+    "raw_pgn": {
+      "title": "Raw Pgn",
+      "type": "string"
+    },
+    "headers": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Headers",
+      "type": "object"
+    },
+    "setup_fen": {
+      "title": "Setup Fen",
+      "type": "string"
+    },
+    "plies": {
+      "items": {
+        "$ref": "#/$defs/PlyRecord"
+      },
+      "title": "Plies",
+      "type": "array"
+    },
+    "result": {
+      "title": "Result",
+      "type": "string"
+    },
+    "termination": {
+      "enum": [
+        "checkmate",
+        "stalemate",
+        "draw",
+        "resignation",
+        "timeout",
+        "unterminated",
+        "other"
+      ],
+      "title": "Termination",
+      "type": "string"
+    },
+    "pgn_variations": {
+      "items": {
+        "$ref": "#/$defs/VariationSeed"
+      },
+      "title": "Pgn Variations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id",
+    "source_name",
+    "source_sha256",
+    "raw_pgn",
+    "headers",
+    "setup_fen",
+    "plies",
+    "result",
+    "termination"
+  ],
+  "title": "GameDoc",
+  "type": "object",
+  "$id": "btm-0.1/game.schema.json"
+}

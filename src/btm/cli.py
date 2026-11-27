@@ -139,7 +139,7 @@ def _produce_rest(args, config, run, game, analysis, evidence, moments, variatio
     try:
         storyboard, audio, timeline, media_report = run_media_stages(
             run, game, analysis, moments, variations, narrative, commentary, config,
-            through=args.through,
+            through=args.through, evidence=evidence,
         )
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)

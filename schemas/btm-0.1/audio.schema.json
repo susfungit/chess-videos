@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "Clip": {
+      "additionalProperties": false,
+      "properties": {
+        "clip_id": {
+          "title": "Clip Id",
+          "type": "string"
+        },
+        "beat_id": {
+          "title": "Beat Id",
+          "type": "string"
+        },
+        "clause_index": {
+          "title": "Clause Index",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "spoken_text": {
+          "title": "Spoken Text",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sample_rate": {
+          "default": 48000,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "n_samples": {
+          "title": "N Samples",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clip_id",
+        "beat_id",
+        "clause_index",
+        "text",
+        "spoken_text",
+        "path",
+        "n_samples"
+      ],
+      "title": "Clip",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "audio",
+      "default": "audio",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "voice": {
+      "title": "Voice",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "clips": {
+      "items": {
+        "$ref": "#/$defs/Clip"
+      },
+      "title": "Clips",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id",
+    "voice",
+    "provider",
+    "clips"
+  ],
+  "title": "AudioDoc",
+  "type": "object",
+  "$id": "btm-0.1/audio.schema.json"
+}

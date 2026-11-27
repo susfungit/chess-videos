@@ -12,15 +12,18 @@ SceneType = Literal["hook", "intro", "moves", "challenge", "variation", "lessons
 Lane = Literal["game", "variation"]
 
 EventType = Literal[
-    "scene_start",     # params: label, chapter
-    "play_move",       # params: uci, san; lane decides which cursor moves
-    "show_arrow",      # params: from, to, color
+    "scene_start",     # params: label, chapter, transition ("fade"|"cut")
+    "play_move",       # params: uci, san, pace ("normal"|"slow"); lane decides which cursor moves
+    "show_arrow",      # params: from, to, color, role ("threat"|"defense"|"plan"|"move")
     "highlight",       # params: squares (space-separated), color
-    "label",           # params: text, style ("whatif"|"game"|"chapter")
+    "label",           # params: text, style ("whatif"|"betterwas"|"tempting"|"game"|"chapter")
     "countdown",       # params: seconds
     "hold",            # params: seconds (silence; board frozen)
     "reveal_answer",   # challenge reveal moment: un-hide rail/captions
-    "reveal_eval",     # params: text (e.g. "+4.8")
+    "reveal_eval",     # params: text (e.g. "+4.8"), wp (white win probability 0-100)
+    "eval_bar",        # params: visible (0/1), wp, text - persistent evaluation bar state
+    "graph",           # params: mode ("progressive"|"full"|"off"), upto_ply
+    "show_position",   # params: fen - jump the game lane to a verified position (summaries)
     "show_card",       # params: title, subtitle, style ("title"|"lesson"|"outro")
     "restore_board",   # end of a variation: snap back to the game lane position
     "clear_overlays",  # remove arrows/highlights

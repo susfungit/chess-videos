@@ -1,0 +1,230 @@
+{
+  "$defs": {
+    "Challenge": {
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "title": "Challenge Id",
+          "type": "string"
+        },
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "question_type": {
+          "enum": [
+            "find_best_move",
+            "find_mate",
+            "find_combination",
+            "only_defense"
+          ],
+          "title": "Question Type",
+          "type": "string"
+        },
+        "answer_uci": {
+          "title": "Answer Uci",
+          "type": "string"
+        },
+        "answer_san": {
+          "title": "Answer San",
+          "type": "string"
+        },
+        "acceptable_uci": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Acceptable Uci",
+          "type": "array"
+        },
+        "acceptable_san": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Acceptable San",
+          "type": "array"
+        },
+        "difficulty": {
+          "default": "medium",
+          "enum": [
+            "easy",
+            "medium",
+            "hard"
+          ],
+          "title": "Difficulty",
+          "type": "string"
+        },
+        "hold_seconds": {
+          "default": 6.0,
+          "title": "Hold Seconds",
+          "type": "number"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "challenge_id",
+        "ply_index",
+        "question_type",
+        "answer_uci",
+        "answer_san",
+        "rationale"
+      ],
+      "title": "Challenge",
+      "type": "object"
+    },
+    "PlyImportance": {
+      "additionalProperties": false,
+      "properties": {
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "signals": {
+          "items": {
+            "$ref": "#/$defs/SignalScore"
+          },
+          "title": "Signals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ply_index",
+        "score",
+        "signals"
+      ],
+      "title": "PlyImportance",
+      "type": "object"
+    },
+    "SignalScore": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "weight": {
+          "title": "Weight",
+          "type": "number"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "weight",
+        "reason"
+      ],
+      "title": "SignalScore",
+      "type": "object"
+    },
+    "VariationAnchor": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor_id": {
+          "title": "Anchor Id",
+          "type": "string"
+        },
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "reason": {
+          "enum": [
+            "better_was",
+            "tempting_alternative",
+            "pgn_annotation",
+            "teaching"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "anchor_id",
+        "ply_index",
+        "reason",
+        "note"
+      ],
+      "title": "VariationAnchor",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "moments",
+      "default": "moments",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "theme": {
+      "title": "Theme",
+      "type": "string"
+    },
+    "importances": {
+      "items": {
+        "$ref": "#/$defs/PlyImportance"
+      },
+      "title": "Importances",
+      "type": "array"
+    },
+    "key_moments": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Key Moments",
+      "type": "array"
+    },
+    "challenges": {
+      "items": {
+        "$ref": "#/$defs/Challenge"
+      },
+      "title": "Challenges",
+      "type": "array"
+    },
+    "variation_anchors": {
+      "items": {
+        "$ref": "#/$defs/VariationAnchor"
+      },
+      "title": "Variation Anchors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id",
+    "theme",
+    "importances",
+    "key_moments",
+    "challenges",
+    "variation_anchors"
+  ],
+  "title": "MomentsDoc",
+  "type": "object",
+  "$id": "btm-0.1/moments.schema.json"
+}

@@ -1,0 +1,170 @@
+{
+  "$defs": {
+    "Chapter": {
+      "additionalProperties": false,
+      "properties": {
+        "chapter_id": {
+          "title": "Chapter Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "start_ply": {
+          "title": "Start Ply",
+          "type": "integer"
+        },
+        "end_ply": {
+          "title": "End Ply",
+          "type": "integer"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "teaching_points": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Teaching Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "chapter_id",
+        "title",
+        "start_ply",
+        "end_ply",
+        "summary"
+      ],
+      "title": "Chapter",
+      "type": "object"
+    },
+    "Lesson": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "concept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Concept"
+        },
+        "ply_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ply Index"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Lesson",
+      "type": "object"
+    },
+    "TurningPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "why": {
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ply_index",
+        "why"
+      ],
+      "title": "TurningPoint",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "theme": {
+      "title": "Theme",
+      "type": "string"
+    },
+    "hook_idea": {
+      "title": "Hook Idea",
+      "type": "string"
+    },
+    "hook_ply": {
+      "title": "Hook Ply",
+      "type": "integer"
+    },
+    "chapters": {
+      "items": {
+        "$ref": "#/$defs/Chapter"
+      },
+      "title": "Chapters",
+      "type": "array"
+    },
+    "turning_points": {
+      "items": {
+        "$ref": "#/$defs/TurningPoint"
+      },
+      "title": "Turning Points",
+      "type": "array"
+    },
+    "lessons": {
+      "items": {
+        "$ref": "#/$defs/Lesson"
+      },
+      "title": "Lessons",
+      "type": "array"
+    },
+    "closing_idea": {
+      "title": "Closing Idea",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "narrative",
+      "default": "narrative",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "theme",
+    "hook_idea",
+    "hook_ply",
+    "chapters",
+    "turning_points",
+    "lessons",
+    "closing_idea",
+    "game_id"
+  ],
+  "title": "NarrativeDoc",
+  "type": "object",
+  "$id": "btm-0.1/narrative.schema.json"
+}

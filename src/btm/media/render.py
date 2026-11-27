@@ -22,7 +22,8 @@ EVAL_SECONDS = 4.0
 
 class Renderer:
     def __init__(self, timeline: TimelineDoc, storyboard: StoryboardDoc, game: GameDoc,
-                 config: ProductionConfig, assets_cache: Path):
+                 config: ProductionConfig, assets_cache: Path,
+                 analysis=None, moments=None):
         self.tl = timeline
         self.game = game
         self.config = config
@@ -61,6 +62,19 @@ class Renderer:
         self._mat_dirty = True
         self._mat_cache: tuple[int, dict[str, int]] = (0, {})
 
+        # Evaluation timeline data (white winning chances; index 0 = start position).
+        self.graph_points: list[float] = []
+        self.graph_key: set[int] = set()
+        if analysis is not None:
+            self.graph_points = [50.0] + [round(p.eval_after.white_win_prob(), 1)
+                                          for p in analysis.plies]
+            if moments is not None:
+                self.graph_key = set(moments.key_moments)
+        self.graph_mode = "off"
+        self.bar_wp: float | None = None       # persistent eval bar (visibility: always)
+        self.bar_temp: tuple[float, int] | None = None  # (wp, until_frame) for reveals
+        self.fade_start = -100
+
     # ---------------------------------------------------------------- events
     def _apply_event(self, ev, frame: int) -> None:
         fps = self.tl.fps
@@ -70,6 +84,8 @@ class Renderer:
             self.overlays = []
             self.anims = []
             self.countdown = None
+            if p.get("transition") == "fade":
+                self.fade_start = frame
             if scene.type == "variation":
                 self.lane = "variation"
                 self.var_board = chess.Board(scene.entry_fen)
@@ -99,7 +115,8 @@ class Renderer:
             if target is None:
                 return
             move = chess.Move.from_uci(str(p["uci"]))
-            self._start_anim(target, move, frame)
+            dur = int(ANIM_FRAMES * (5 / 3)) if p.get("pace") == "slow" else ANIM_FRAMES
+            self._start_anim(target, move, frame, dur)
             target.push(move)
             if ev.lane == "game" and "ply" in p:
                 self.history_plies.append(int(p["ply"]))
@@ -131,6 +148,27 @@ class Renderer:
         elif ev.type == "reveal_eval":
             self.eval_text = str(p.get("text", "")) or None
             self.eval_until = frame + int(EVAL_SECONDS * fps)
+            if "wp" in p:
+                self.bar_temp = (float(p["wp"]), self.eval_until)
+        elif ev.type == "eval_bar":
+            if int(p.get("visible", 1)):
+                if "wp" in p:
+                    self.bar_wp = float(p["wp"])
+                elif self.bar_wp is None:
+                    self.bar_wp = 50.0
+                if p.get("text"):
+                    self.eval_text = str(p["text"])
+                    self.eval_until = 10 ** 9  # persistent while mode is "always"
+            else:
+                self.bar_wp = None
+        elif ev.type == "graph":
+            self.graph_mode = str(p.get("mode", "off"))
+        elif ev.type == "show_position":
+            self.board = chess.Board(str(p["fen"]))
+            self.var_board = None
+            self.lane = "game"
+            self.anims = []
+            self.trail = None
         elif ev.type == "show_card":
             self.card = dict(p)
             span = self.spans[ev.scene_id]
@@ -141,7 +179,8 @@ class Renderer:
                  if e.type == "play_move" and e.lane == "game" and "ply" in e.params]
         return min(plies) if plies else None
 
-    def _start_anim(self, board: chess.Board, move: chess.Move, frame: int) -> None:
+    def _start_anim(self, board: chess.Board, move: chess.Move, frame: int,
+                    dur: int = ANIM_FRAMES) -> None:
         movers: list[tuple[str, tuple, tuple]] = []
         vanish: list[tuple[str, int]] = []
         piece = board.piece_at(move.from_square)
@@ -168,7 +207,7 @@ class Renderer:
                 if victim:
                     vanish.append((victim.symbol(), move.to_square))
             movers.append((piece.symbol(), square_xy(move.from_square), square_xy(move.to_square)))
-        self.anims.append({"start": frame, "movers": movers, "vanish": vanish,
+        self.anims.append({"start": frame, "dur": dur, "movers": movers, "vanish": vanish,
                            "dests": {m[2] for m in movers}})
 
     # ---------------------------------------------------------------- frames
@@ -201,12 +240,12 @@ class Renderer:
                     self._mat_dirty = True
 
             display = self.var_board if (self.lane == "variation" and self.var_board) else self.board
-            self.anims = [a for a in self.anims if frame < a["start"] + ANIM_FRAMES]
+            self.anims = [a for a in self.anims if frame < a["start"] + a["dur"]]
 
             piece_map = {sq: pc.symbol() for sq, pc in display.piece_map().items()}
             moving: list[tuple[str, float, float]] = []
             for anim in self.anims:
-                t = ease(min(1.0, (frame - anim["start"] + 1) / ANIM_FRAMES))
+                t = ease(min(1.0, (frame - anim["start"] + 1) / anim["dur"]))
                 for sym, (x1, y1), (x2, y2) in anim["movers"]:
                     dest_sq = _xy_square(x2, y2)
                     piece_map.pop(dest_sq, None)
@@ -228,6 +267,15 @@ class Renderer:
                 if remaining > 0:
                     countdown = (remaining, secs)
 
+            bar_wp = self.bar_wp
+            if bar_wp is None and self.bar_temp is not None and frame < self.bar_temp[1]:
+                bar_wp = self.bar_temp[0]
+            graph = None
+            if self.graph_mode != "off" and len(self.graph_points) >= 2:
+                graph = {"points": self.graph_points,
+                         "upto": len(self.history_plies),
+                         "key": self.graph_key,
+                         "full": self.graph_mode == "full"}
             img = self.composer.compose(
                 piece_map=piece_map,
                 moving=moving,
@@ -243,6 +291,9 @@ class Renderer:
                 countdown=countdown,
                 eval_text=self.eval_text if frame < self.eval_until else None,
                 variation_border=self.lane == "variation",
+                eval_bar_wp=bar_wp,
+                graph=graph,
+                fade=min(1.0, (frame - self.fade_start + 1) / 10.0),
             )
             if frame in self._scene_ends:
                 self.scene_end_fens[self._scene_ends[frame]] = self.board.fen()

@@ -294,6 +294,7 @@ def run_media_stages(
     commentary: CommentaryDoc,
     config: ProductionConfig,
     through: str = "video",
+    evidence: Optional[EvidenceDoc] = None,
 ):
     """Milestones 3-4: storyboard -> TTS -> timeline -> mix -> render -> report."""
     from btm.media.master import encode_master
@@ -311,7 +312,8 @@ def run_media_stages(
 
     # ---- storyboard (deterministic, cheap - always recompute)
     t0 = time.time()
-    storyboard = plan_storyboard(game, commentary, narrative, moments, variations, config)
+    storyboard = plan_storyboard(game, commentary, narrative, moments, variations, config,
+                                 analysis=analysis, evidence=evidence)
     write_artifact(storyboard, run.path("content", "storyboard.json"))
     timings["storyboard"] = round(time.time() - t0, 2)
     log(f"storyboard: {len(storyboard.scenes)} scenes")
@@ -361,7 +363,8 @@ def run_media_stages(
 
     # ---- render + encode
     t0 = time.time()
-    renderer = Renderer(timeline, storyboard, game, config, CACHE_DIR / "assets")
+    renderer = Renderer(timeline, storyboard, game, config, CACHE_DIR / "assets",
+                        analysis=analysis, moments=moments)
     video_path = out_dir / "final_video.mp4"
     encode_master(renderer, mixed, config.video, video_path, progress=progress)
     print("", file=sys.stderr)

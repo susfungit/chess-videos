@@ -23,9 +23,10 @@ _PIECE_WORDS = {"K": "king", "Q": "queen", "R": "rook", "B": "bishop", "N": "kni
 
 _EVIDENCE_CLAIM_TYPES = {
     "capture", "check", "mate", "castle", "promotion", "en_passant", "pin", "hanging",
-    "attack", "material", "development", "castling_rights", "open_file", "rook_on_open_file",
-    "passed_pawn", "isolated_pawn", "doubled_pawn", "king_exposure", "forced_move",
-    "mate_threat", "piece_on", "phase",
+    "attack", "defense", "material", "development", "castling_rights", "open_file",
+    "rook_on_open_file", "passed_pawn", "isolated_pawn", "doubled_pawn", "king_exposure",
+    "forced_move", "mate_threat", "piece_on", "phase",
+    "fork", "skewer", "discovered_attack",
 }
 
 _COVERING_KINDS = {"move", "challenge_reveal"}
@@ -260,6 +261,29 @@ class Verifier:
             if not ok(any(p.is_castle for p in plys), {"castle", "castling_rights", "variation"}):
                 self._add("keywords", "fail",
                           "mentions castling but no covered ply castles and no castle claim", beat.beat_id)
+        for word, claim_type in (("fork", "fork"), ("skewer", "skewer"),
+                                 (r"discovered (attack|check)", "discovered_attack")):
+            if re.search(rf"\b{word}s?\b", text) and not ok(False, {claim_type, "variation"}):
+                self._add("keywords", "fail",
+                          f"mentions a {claim_type.replace('_', ' ')} without a {claim_type} claim",
+                          beat.beat_id)
+        if re.search(r"\bpinn?(s|ed|ing)?\b", text):
+            if not ok(False, {"pin", "variation"}):
+                self._add("keywords", "fail", "mentions a pin without a pin claim", beat.beat_id)
+
+        # Uniqueness language must be engine-verified.
+        if re.search(r"\bonly (move|defen[cs]e|way|reply|saving)\b|\bthe only\b|\bnothing else\b", text):
+            pa_tags = {t for p in beat.plies for t in self.analysis.plies[p].tags}
+            is_forced = any(self.analysis.plies[p].forced for p in beat.plies)
+            unique_challenge = False
+            if beat.challenge_id:
+                ch = next((c for c in self.moments.challenges if c.challenge_id == beat.challenge_id), None)
+                unique_challenge = bool(ch and len(ch.acceptable_uci) == 1)
+            if not (is_forced or "only_move" in pa_tags or unique_challenge
+                    or {"forced_move", "variation"} & {c.type for c in beat.claims}):
+                self._add("keywords", "fail",
+                          "claims a move is the only option but the engine analysis does not verify "
+                          "uniqueness - soften the wording or remove the claim", beat.beat_id)
 
     def _allowed_sans(self, beat: Beat) -> set[str]:
         allowed: set[str] = set()

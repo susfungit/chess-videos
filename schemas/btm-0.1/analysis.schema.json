@@ -1,0 +1,286 @@
+{
+  "$defs": {
+    "Candidate": {
+      "additionalProperties": false,
+      "properties": {
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "uci": {
+          "title": "Uci",
+          "type": "string"
+        },
+        "san": {
+          "title": "San",
+          "type": "string"
+        },
+        "score": {
+          "$ref": "#/$defs/Score"
+        },
+        "depth": {
+          "title": "Depth",
+          "type": "integer"
+        },
+        "pv_uci": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Pv Uci",
+          "type": "array"
+        },
+        "pv_san": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Pv San",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rank",
+        "uci",
+        "san",
+        "score",
+        "depth"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "PlyAnalysis": {
+      "additionalProperties": false,
+      "properties": {
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "side": {
+          "enum": [
+            "white",
+            "black"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "eval_before": {
+          "$ref": "#/$defs/Score"
+        },
+        "eval_after": {
+          "$ref": "#/$defs/Score"
+        },
+        "played_score": {
+          "$ref": "#/$defs/Score"
+        },
+        "played_rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Played Rank"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/Candidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "depth": {
+          "title": "Depth",
+          "type": "integer"
+        },
+        "loss_cp": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Loss Cp"
+        },
+        "loss_win_prob": {
+          "default": 0.0,
+          "title": "Loss Win Prob",
+          "type": "number"
+        },
+        "classification": {
+          "enum": [
+            "best",
+            "excellent",
+            "good",
+            "interesting",
+            "inaccuracy",
+            "mistake",
+            "blunder",
+            "forced"
+          ],
+          "title": "Classification",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "forced": {
+          "default": false,
+          "title": "Forced",
+          "type": "boolean"
+        },
+        "rechecked_depth": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rechecked Depth"
+        }
+      },
+      "required": [
+        "ply_index",
+        "side",
+        "eval_before",
+        "eval_after",
+        "played_score",
+        "candidates",
+        "depth",
+        "classification"
+      ],
+      "title": "PlyAnalysis",
+      "type": "object"
+    },
+    "Score": {
+      "additionalProperties": false,
+      "description": "An engine evaluation from White's perspective.\n\nExactly one of `cp` and `mate` is set. `mate` is signed: +n means White\nmates in n, -n means Black mates in n. A terminal checkmate position is\nmate=0 with `mated_side` naming the side that stands mated.",
+      "properties": {
+        "cp": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cp"
+        },
+        "mate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mate"
+        },
+        "mated_side": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mated Side"
+        }
+      },
+      "title": "Score",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "analysis",
+      "default": "analysis",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "engine_name": {
+      "title": "Engine Name",
+      "type": "string"
+    },
+    "engine_options": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      },
+      "title": "Engine Options",
+      "type": "object"
+    },
+    "depth": {
+      "title": "Depth",
+      "type": "integer"
+    },
+    "multipv": {
+      "title": "Multipv",
+      "type": "integer"
+    },
+    "plies": {
+      "items": {
+        "$ref": "#/$defs/PlyAnalysis"
+      },
+      "title": "Plies",
+      "type": "array"
+    },
+    "final_fen": {
+      "title": "Final Fen",
+      "type": "string"
+    },
+    "final_is_checkmate": {
+      "title": "Final Is Checkmate",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "game_id",
+    "engine_name",
+    "engine_options",
+    "depth",
+    "multipv",
+    "plies",
+    "final_fen",
+    "final_is_checkmate"
+  ],
+  "title": "AnalysisDoc",
+  "type": "object",
+  "$id": "btm-0.1/analysis.schema.json"
+}

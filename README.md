@@ -6,6 +6,16 @@ Turns a chess game (PGN) into a narrated, educational MP4 video: Stockfish
 analysis of every move, verified AI commentary, viewer challenges, alternative
 variations, an animated board, synchronized narration, subtitles and chapters.
 
+Phase 2 adds: tactical pattern detection (forks, skewers, discovered attacks,
+pins, defensive resources) with automatic on-board visualization, a progressive
+evaluation timeline with a spoiler-free full reveal in the closing summary,
+selective engine-evaluation reveals (`always` / `selective` / `hidden`),
+graded challenges with verified acceptable answers, purpose-labelled
+variations (BETTER WAS / TEMPTING, BUT… / WHAT IF?), importance-driven
+narration pacing and animation speed, lesson positions in the summary, scene
+fades and configurable importance scoring. See `AGENTS.md` for the logical
+agent roles.
+
 ## Requirements
 
 - Python 3.10+

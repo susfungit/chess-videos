@@ -1,0 +1,353 @@
+{
+  "$defs": {
+    "ClassificationThresholds": {
+      "additionalProperties": false,
+      "description": "Win-probability loss bands, in percentage points (mover perspective).",
+      "properties": {
+        "excellent": {
+          "default": 2.0,
+          "title": "Excellent",
+          "type": "number"
+        },
+        "good": {
+          "default": 8.0,
+          "title": "Good",
+          "type": "number"
+        },
+        "inaccuracy": {
+          "default": 15.0,
+          "title": "Inaccuracy",
+          "type": "number"
+        },
+        "mistake": {
+          "default": 25.0,
+          "title": "Mistake",
+          "type": "number"
+        }
+      },
+      "title": "ClassificationThresholds",
+      "type": "object"
+    },
+    "EngineConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "default": "stockfish",
+          "title": "Path",
+          "type": "string"
+        },
+        "depth": {
+          "default": 18,
+          "title": "Depth",
+          "type": "integer"
+        },
+        "recheck_depth": {
+          "default": 22,
+          "title": "Recheck Depth",
+          "type": "integer"
+        },
+        "multipv": {
+          "default": 3,
+          "title": "Multipv",
+          "type": "integer"
+        },
+        "threads": {
+          "default": 1,
+          "title": "Threads",
+          "type": "integer"
+        },
+        "hash_mb": {
+          "default": 128,
+          "title": "Hash Mb",
+          "type": "integer"
+        }
+      },
+      "title": "EngineConfig",
+      "type": "object"
+    },
+    "ImportanceConfig": {
+      "additionalProperties": false,
+      "description": "Configurable weights and thresholds for critical-moment scoring.",
+      "properties": {
+        "weight_swing": {
+          "default": 0.3,
+          "title": "Weight Swing",
+          "type": "number"
+        },
+        "weight_forcing": {
+          "default": 0.2,
+          "title": "Weight Forcing",
+          "type": "number"
+        },
+        "weight_separation": {
+          "default": 0.15,
+          "title": "Weight Separation",
+          "type": "number"
+        },
+        "weight_theme": {
+          "default": 0.15,
+          "title": "Weight Theme",
+          "type": "number"
+        },
+        "weight_transform": {
+          "default": 0.1,
+          "title": "Weight Transform",
+          "type": "number"
+        },
+        "weight_difficulty": {
+          "default": 0.1,
+          "title": "Weight Difficulty",
+          "type": "number"
+        },
+        "key_moment_floor": {
+          "default": 0.0,
+          "title": "Key Moment Floor",
+          "type": "number"
+        },
+        "key_moment_count": {
+          "default": 8,
+          "title": "Key Moment Count",
+          "type": "integer"
+        },
+        "overlay_floor": {
+          "default": 0.45,
+          "title": "Overlay Floor",
+          "type": "number"
+        },
+        "slow_pace_floor": {
+          "default": 0.6,
+          "title": "Slow Pace Floor",
+          "type": "number"
+        },
+        "challenge_easy_gap": {
+          "default": 20.0,
+          "title": "Challenge Easy Gap",
+          "type": "number"
+        },
+        "challenge_hard_gap": {
+          "default": 8.0,
+          "title": "Challenge Hard Gap",
+          "type": "number"
+        },
+        "acceptable_answer_tolerance": {
+          "default": 1.0,
+          "title": "Acceptable Answer Tolerance",
+          "type": "number"
+        }
+      },
+      "title": "ImportanceConfig",
+      "type": "object"
+    },
+    "LLMConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "default": "anthropic",
+          "enum": [
+            "anthropic",
+            "fake"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "default": "claude-opus-5-5",
+          "title": "Model",
+          "type": "string"
+        },
+        "max_output_tokens": {
+          "default": 16000,
+          "title": "Max Output Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "LLMConfig",
+      "type": "object"
+    },
+    "TTSConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "default": "edge",
+          "enum": [
+            "edge",
+            "fake"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "voice": {
+          "default": "en-US-AndrewNeural",
+          "title": "Voice",
+          "type": "string"
+        },
+        "rate": {
+          "default": "+0%",
+          "title": "Rate",
+          "type": "string"
+        }
+      },
+      "title": "TTSConfig",
+      "type": "object"
+    },
+    "VideoConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "default": 1920,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "default": 1080,
+          "title": "Height",
+          "type": "integer"
+        },
+        "fps": {
+          "default": 30,
+          "title": "Fps",
+          "type": "integer"
+        },
+        "crf": {
+          "default": 18,
+          "title": "Crf",
+          "type": "integer"
+        }
+      },
+      "title": "VideoConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "audience": {
+      "default": "intermediate",
+      "enum": [
+        "beginner",
+        "intermediate",
+        "advanced",
+        "expert",
+        "entertainment"
+      ],
+      "title": "Audience",
+      "type": "string"
+    },
+    "style": {
+      "default": "educational",
+      "enum": [
+        "educational",
+        "storytelling",
+        "cinematic",
+        "sports",
+        "documentary"
+      ],
+      "title": "Style",
+      "type": "string"
+    },
+    "detail": {
+      "default": "standard",
+      "enum": [
+        "concise",
+        "standard",
+        "comprehensive"
+      ],
+      "title": "Detail",
+      "type": "string"
+    },
+    "target_minutes": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Minutes"
+    },
+    "word_budget": {
+      "default": 1100,
+      "title": "Word Budget",
+      "type": "integer"
+    },
+    "challenge_count": {
+      "default": 3,
+      "title": "Challenge Count",
+      "type": "integer"
+    },
+    "variation_count": {
+      "default": 2,
+      "title": "Variation Count",
+      "type": "integer"
+    },
+    "theme": {
+      "default": "",
+      "title": "Theme",
+      "type": "string"
+    },
+    "evaluation_visibility": {
+      "default": "selective",
+      "enum": [
+        "always",
+        "selective",
+        "hidden"
+      ],
+      "title": "Evaluation Visibility",
+      "type": "string"
+    },
+    "music": {
+      "default": false,
+      "title": "Music",
+      "type": "boolean"
+    },
+    "language": {
+      "default": "en",
+      "title": "Language",
+      "type": "string"
+    },
+    "challenge_hold_seconds": {
+      "default": 6.0,
+      "title": "Challenge Hold Seconds",
+      "type": "number"
+    },
+    "engine": {
+      "$ref": "#/$defs/EngineConfig"
+    },
+    "thresholds": {
+      "$ref": "#/$defs/ClassificationThresholds"
+    },
+    "importance": {
+      "$ref": "#/$defs/ImportanceConfig"
+    },
+    "llm": {
+      "$ref": "#/$defs/LLMConfig"
+    },
+    "tts": {
+      "$ref": "#/$defs/TTSConfig"
+    },
+    "video": {
+      "$ref": "#/$defs/VideoConfig"
+    },
+    "max_usd": {
+      "default": 2.0,
+      "title": "Max Usd",
+      "type": "number"
+    },
+    "historical_facts_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Historical Facts Path"
+    }
+  },
+  "title": "ProductionConfig",
+  "type": "object",
+  "$id": "btm-0.1/configuration.schema.json"
+}

@@ -9,9 +9,46 @@ from __future__ import annotations
 import chess
 
 from btm.config import ProductionConfig
-from btm.models import GameDoc, MomentsDoc, VariationsDoc
+from btm.models import AnalysisDoc, EvidenceDoc, GameDoc, MomentsDoc, VariationsDoc
+from btm.models.chess_docs import Evidence
 from btm.models.content_docs import Beat, CommentaryDoc, NarrativeDoc
 from btm.models.media_docs import EventAnchor, Scene, SceneEvent, StoryboardDoc
+
+# Variation presentation by purpose: explicit text labels, never color alone.
+_VARIATION_LABELS = {
+    "better_was": ("BETTER WAS", "betterwas"),
+    "tempting_alternative": ("TEMPTING, BUT...", "tempting"),
+    "pgn_annotation": ("WHAT IF?", "whatif"),
+    "teaching": ("WHAT IF?", "whatif"),
+}
+
+# One auto-overlay per critical move, chosen from the strongest available
+# evidence; the board stays clean because exactly one relationship is shown
+# and it is cleared when the beat ends.
+_OVERLAY_PRIORITY = ["fork", "mate_threat", "pin", "skewer", "discovered_attack",
+                     "hanging", "rook_on_open_file", "attack"]
+
+
+def _overlay_for(ev: Evidence) -> dict | None:
+    p = ev.params
+    if ev.type == "fork":
+        return {"kind": "highlight", "squares": f"{p['square']} {p['targets']}", "color": "red"}
+    if ev.type == "mate_threat":
+        return {"kind": "highlight", "squares": ev.witness_squares[0], "color": "red"}
+    if ev.type == "pin" and len(ev.witness_squares) >= 3:
+        return {"kind": "arrow", "from": ev.witness_squares[2], "to": ev.witness_squares[0], "color": "red"}
+    if ev.type == "skewer":
+        return {"kind": "arrow", "from": str(p["attacker_square"]), "to": str(p["front_square"]), "color": "red"}
+    if ev.type == "discovered_attack":
+        return {"kind": "arrow", "from": str(p["attacker_square"]), "to": str(p["target_square"]), "color": "red"}
+    if ev.type == "hanging":
+        return {"kind": "highlight", "squares": str(p["square"]), "color": "red"}
+    if ev.type == "rook_on_open_file":
+        sq = str(p["square"])
+        return {"kind": "arrow", "from": sq, "to": f"{sq[0]}{'8' if sq[1] <= '4' else '1'}", "color": "blue"}
+    if ev.type == "attack":
+        return {"kind": "arrow", "from": str(p["from"]), "to": str(p["square"]), "color": "red"}
+    return None
 
 
 class StoryboardError(ValueError):
@@ -45,8 +82,10 @@ class _SceneBuilder:
                      beat_ids=self.beat_ids, events=self.events)
 
 
-def _cue_events(sb: _SceneBuilder, beat: Beat, game: GameDoc, variations: VariationsDoc) -> None:
-    """Translate a beat's clause cues into scene events."""
+def _cue_events(sb: _SceneBuilder, beat: Beat, game: GameDoc, variations: VariationsDoc,
+                ctx: "_DirectorContext | None" = None) -> None:
+    """Translate a beat's clause cues into scene events, adding the Video
+    Director's own pacing and visualization decisions for critical moments."""
     line = None
     if beat.variation_id:
         line = next((l for l in variations.lines if l.variation_id == beat.variation_id), None)
@@ -60,8 +99,23 @@ def _cue_events(sb: _SceneBuilder, beat: Beat, game: GameDoc, variations: Variat
         anchor = EventAnchor(beat_id=beat.beat_id, clause_index=idx)
         if cue.type == "play_move" and cue.params.ply is not None:
             ply = game.plies[cue.params.ply]
-            sb.event("play_move", anchor=anchor, uci=ply.uci, san=ply.san, ply=ply.ply_index)
+            pace = "normal"
+            if ctx is not None and ctx.importance(ply.ply_index) >= ctx.config.importance.slow_pace_floor:
+                pace = "slow"
+            sb.event("play_move", anchor=anchor, uci=ply.uci, san=ply.san, ply=ply.ply_index, pace=pace)
             sb.exit_fen = ply.fen_after
+            if (ctx is not None and not overlays_used
+                    and ctx.importance(ply.ply_index) >= ctx.config.importance.overlay_floor):
+                spec = ctx.auto_overlay(ply.ply_index)
+                if spec is not None:
+                    end_anchor = EventAnchor(beat_id=beat.beat_id, clause_index=idx, position="end")
+                    if spec["kind"] == "arrow":
+                        sb.event("show_arrow", anchor=end_anchor, role="threat", **{
+                            "from": spec["from"], "to": spec["to"], "color": spec["color"]})
+                    else:
+                        sb.event("highlight", anchor=end_anchor,
+                                 squares=spec["squares"], color=spec["color"])
+                    overlays_used = True
         elif cue.type == "play_variation_move" and line is not None and var_cursor < len(line.moves):
             mv = line.moves[var_cursor]
             var_cursor += 1
@@ -82,6 +136,33 @@ def _cue_events(sb: _SceneBuilder, beat: Beat, game: GameDoc, variations: Variat
                                                       position="end"))
 
 
+class _DirectorContext:
+    """What the Video Director knows when decorating scenes."""
+
+    def __init__(self, game: GameDoc, analysis: AnalysisDoc, evidence: EvidenceDoc,
+                 moments: MomentsDoc, config: ProductionConfig):
+        self.game = game
+        self.analysis = analysis
+        self.evidence = evidence
+        self.config = config
+        self._imp = {i.ply_index: i.score for i in moments.importances}
+
+    def importance(self, ply_index: int) -> float:
+        return self._imp.get(ply_index, 0.0)
+
+    def auto_overlay(self, ply_index: int) -> dict | None:
+        entries = {e.type: e for e in self.evidence.for_ply(ply_index)}
+        for t in _OVERLAY_PRIORITY:
+            if t in entries:
+                spec = _overlay_for(entries[t])
+                if spec is not None:
+                    return spec
+        return None
+
+    def eval_after(self, ply_index: int):
+        return self.analysis.plies[ply_index].eval_after
+
+
 def plan_storyboard(
     game: GameDoc,
     commentary: CommentaryDoc,
@@ -89,7 +170,13 @@ def plan_storyboard(
     moments: MomentsDoc,
     variations: VariationsDoc,
     config: ProductionConfig,
+    analysis: AnalysisDoc | None = None,
+    evidence: EvidenceDoc | None = None,
 ) -> StoryboardDoc:
+    ctx = None
+    if analysis is not None and evidence is not None:
+        ctx = _DirectorContext(game, analysis, evidence, moments, config)
+    show_eval = config.evaluation_visibility  # "always" | "selective" | "hidden"
     scenes: list[Scene] = []
     n = 0
 
@@ -118,9 +205,9 @@ def plan_storyboard(
             flush()
             hook_fen = game.plies[narrative.hook_ply].fen_before
             sb = _SceneBuilder(next_id(), "hook", hook_fen)
-            sb.event("scene_start", label="A moment from the game")
+            sb.event("scene_start", label="A moment from the game", transition="fade")
             sb.beat_ids.append(beat.beat_id)
-            _cue_events(sb, beat, game, variations)
+            _cue_events(sb, beat, game, variations, ctx)
             sb.event("show_card", anchor=EventAnchor(beat_id=beat.beat_id,
                                                      clause_index=len(beat.clauses) - 1, position="end"),
                      title=title, subtitle="Every move has a story", style="title")
@@ -128,9 +215,9 @@ def plan_storyboard(
         elif beat.kind == "intro":
             flush()
             sb = _SceneBuilder(next_id(), "intro", game.setup_fen)
-            sb.event("scene_start", label="")
+            sb.event("scene_start", label="", transition="fade")
             sb.beat_ids.append(beat.beat_id)
-            _cue_events(sb, beat, game, variations)
+            _cue_events(sb, beat, game, variations, ctx)
             scenes.append(sb.build())
             cursor_fen = game.setup_fen
         elif beat.kind == "move":
@@ -138,12 +225,22 @@ def plan_storyboard(
             if current is None or current.type != "moves" or current.chapter != chapter:
                 flush()
                 current = _SceneBuilder(next_id(), "moves", cursor_fen, chapter)
-                current.event("scene_start", label=chapter or "")
+                current.event("scene_start", label=chapter or "", transition="fade")
+                if show_eval != "hidden":
+                    current.event("graph", mode="progressive")
+                if show_eval == "always":
+                    current.event("eval_bar", visible=1)
             current.beat_ids.append(beat.beat_id)
-            _cue_events(current, beat, game, variations)
+            _cue_events(current, beat, game, variations, ctx)
             if beat.plies:
                 cursor_fen = game.plies[max(beat.plies)].fen_after
                 current.exit_fen = cursor_fen
+                if show_eval == "always" and ctx is not None:
+                    score = ctx.eval_after(max(beat.plies))
+                    current.event("eval_bar",
+                                  anchor=EventAnchor(beat_id=beat.beat_id,
+                                                     clause_index=len(beat.clauses) - 1, position="end"),
+                                  visible=1, wp=round(score.white_win_prob(), 1), text=score.display())
         elif beat.kind == "challenge_question":
             flush()
             pending_question = beat
@@ -155,10 +252,11 @@ def plan_storyboard(
                                chapter_of_ply.get(ch.ply_index))
             sb.challenge_id = ch.challenge_id
             num = ch.challenge_id.split("_")[-1]
-            sb.event("scene_start", label=f"Challenge {num}")
+            sb.event("scene_start", label=f"Challenge {num} · {ch.difficulty.upper()}", transition="fade")
+            sb.event("graph", mode="off")  # the eval curve would hint at the answer
             if pending_question is not None:
                 sb.beat_ids.append(pending_question.beat_id)
-                _cue_events(sb, pending_question, game, variations)
+                _cue_events(sb, pending_question, game, variations, ctx)
                 last = len(pending_question.clauses) - 1
                 sb.event("countdown", anchor=EventAnchor(beat_id=pending_question.beat_id,
                                                          clause_index=last, position="end"),
@@ -169,45 +267,69 @@ def plan_storyboard(
                 pending_question = None
             sb.event("reveal_answer", anchor=EventAnchor(beat_id=beat.beat_id, clause_index=0))
             sb.beat_ids.append(beat.beat_id)
-            _cue_events(sb, beat, game, variations)
+            _cue_events(sb, beat, game, variations, ctx)
             if beat.plies:
                 cursor_fen = game.plies[max(beat.plies)].fen_after
                 sb.exit_fen = cursor_fen
+                if show_eval in ("selective", "always") and ctx is not None:
+                    score = ctx.eval_after(max(beat.plies))
+                    sb.event("reveal_eval",
+                             anchor=EventAnchor(beat_id=beat.beat_id,
+                                                clause_index=len(beat.clauses) - 1, position="end"),
+                             text=score.display(), wp=round(score.white_win_prob(), 1))
             scenes.append(sb.build())
         elif beat.kind == "variation":
             flush()
             line = next((l for l in variations.lines if l.variation_id == beat.variation_id), None)
             if line is None:
                 raise StoryboardError(f"beat {beat.beat_id}: unknown variation {beat.variation_id}")
+            chip_text, chip_style = _VARIATION_LABELS.get(line.purpose, ("WHAT IF?", "whatif"))
             sb = _SceneBuilder(next_id(), "variation", line.parent_fen,
                                chapter_of_ply.get(line.anchor_ply))
             sb.variation_id = line.variation_id
-            sb.event("scene_start", label="What if?")
-            sb.event("label", text=line.label, style="whatif")
+            sb.event("scene_start", label=chip_text.title(), transition="fade")
+            sb.event("label", text=line.label, style=chip_style)
             sb.beat_ids.append(beat.beat_id)
-            _cue_events(sb, beat, game, variations)
-            sb.event("restore_board",
-                     anchor=EventAnchor(beat_id=beat.beat_id,
-                                        clause_index=len(beat.clauses) - 1, position="end"))
+            _cue_events(sb, beat, game, variations, ctx)
+            end_anchor = EventAnchor(beat_id=beat.beat_id,
+                                     clause_index=len(beat.clauses) - 1, position="end")
+            if show_eval in ("selective", "always"):
+                sb.event("reveal_eval", anchor=end_anchor,
+                         text=f"line: {line.eval_end.display()} · game: {line.eval_mainline.display()}",
+                         wp=round(line.eval_end.white_win_prob(), 1))
+            sb.event("restore_board", anchor=end_anchor)
             sb.exit_fen = line.restore_fen
             scenes.append(sb.build())
             cursor_fen = line.restore_fen
         elif beat.kind == "lessons":
             flush()
             sb = _SceneBuilder(next_id(), "lessons", cursor_fen)
-            sb.event("scene_start", label="Lessons from the game")
+            sb.event("scene_start", label="Lessons from the game", transition="fade")
+            sb.event("graph", mode="full")  # the complete evaluation story, now spoiler-free
             sb.beat_ids.append(beat.beat_id)
+            lesson_positions = [l.ply_index for l in narrative.lessons]
+            spoken_idx = 0
             for idx, clause in enumerate(beat.clauses):
-                if clause.text.strip():
-                    sb.event("show_card", anchor=EventAnchor(beat_id=beat.beat_id, clause_index=idx),
-                             title=f"Lesson {idx + 1}", subtitle=clause.text.strip(), style="lesson")
+                if not clause.text.strip():
+                    continue
+                anchor = EventAnchor(beat_id=beat.beat_id, clause_index=idx)
+                if spoken_idx < len(lesson_positions) and lesson_positions[spoken_idx] is not None:
+                    p = lesson_positions[spoken_idx]
+                    if 0 <= p < len(game.plies):
+                        sb.event("show_position", anchor=anchor, fen=game.plies[p].fen_after)
+                        sb.exit_fen = game.plies[p].fen_after
+                sb.event("show_card", anchor=anchor,
+                         title=f"Lesson {spoken_idx + 1}", subtitle=clause.text.strip(), style="lesson")
+                spoken_idx += 1
             scenes.append(sb.build())
+            cursor_fen = sb.exit_fen
         elif beat.kind == "outro":
             flush()
             sb = _SceneBuilder(next_id(), "outro", cursor_fen)
-            sb.event("scene_start", label="")
+            sb.event("scene_start", label="", transition="fade")
+            sb.event("graph", mode="full")
             sb.beat_ids.append(beat.beat_id)
-            _cue_events(sb, beat, game, variations)
+            _cue_events(sb, beat, game, variations, ctx)
             sb.event("show_card", anchor=EventAnchor(beat_id=beat.beat_id,
                                                      clause_index=len(beat.clauses) - 1, position="end"),
                      title="Every move has a story", subtitle="Beyond the Move", style="outro")
@@ -229,6 +351,9 @@ def _validate(doc: StoryboardDoc, game: GameDoc, variations: VariationsDoc) -> N
         if scene.variation_id:
             var_board = chess.Board(scene.entry_fen)
         for ev in scene.events:
+            if ev.type == "show_position":
+                board = chess.Board(str(ev.params["fen"]))  # verified jump (summaries)
+                continue
             if ev.type != "play_move":
                 continue
             target = var_board if ev.lane == "variation" else board
@@ -240,7 +365,7 @@ def _validate(doc: StoryboardDoc, game: GameDoc, variations: VariationsDoc) -> N
                     f"{scene.scene_id}/{ev.event_id}: illegal {ev.lane} move "
                     f"{ev.params['uci']} from {target.fen()}")
             target.push(move)
-        if scene.type in ("moves", "challenge") and board.fen() != scene.exit_fen:
+        if scene.type in ("moves", "challenge", "lessons") and board.fen() != scene.exit_fen:
             raise StoryboardError(
                 f"{scene.scene_id}: exit position mismatch\n  replay: {board.fen()}\n  stored: {scene.exit_fen}")
         if scene.type == "variation" and scene.exit_fen != scene.entry_fen:

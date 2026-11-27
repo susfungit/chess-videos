@@ -11,7 +11,7 @@ from btm.models import AnalysisDoc, EvidenceDoc, GameDoc, MomentsDoc
 from btm.models.chess_docs import Challenge, VariationLine
 from btm.models.content_docs import Chapter, HistoricalFactsDoc, NarrativeDoc
 
-PROMPT_VERSION = "p1"
+PROMPT_VERSION = "p2"
 
 SYSTEM_BASE = """You are the editorial team of "Beyond the Move", a chess video studio: \
 a grandmaster-level analyst, a professional coach, and a documentary storyteller working together.
@@ -68,7 +68,8 @@ def ply_table(game: GameDoc, analysis: AnalysisDoc, start: int, end: int) -> str
 def evidence_block(evidence: EvidenceDoc, ply_index: int, max_entries: int = 14) -> str:
     entries = evidence.for_ply(ply_index)
     priority = {"mate": 0, "check": 1, "capture": 1, "castle": 1, "promotion": 1, "en_passant": 1,
-                "mate_threat": 2, "pin": 2, "hanging": 2, "forced_move": 2, "attack": 3,
+                "fork": 2, "skewer": 2, "discovered_attack": 2,
+                "mate_threat": 2, "pin": 2, "hanging": 2, "forced_move": 2, "defense": 3, "attack": 3,
                 "piece_on": 4, "rook_on_open_file": 4, "king_exposure": 4, "development": 5,
                 "castling_rights": 5, "material": 5, "open_file": 6, "passed_pawn": 6,
                 "isolated_pawn": 7, "doubled_pawn": 7, "phase": 8}
@@ -138,7 +139,9 @@ TASK: produce the narrative plan.
 (start_ply of the first chapter is 0, end_ply of the last is {n - 1}). Give each a short evocative \
 title, a summary, and 1-3 teaching points grounded in the analysis above.
 - turning_points: 1-3 plies where the game's direction changed, with why.
-- lessons: 3-5 practical takeaways a viewer can use in their own games.
+- lessons: 3-5 practical takeaways a viewer can use in their own games. Each lesson has
+  text, the underlying chess concept (one or two words, e.g. "development", "king safety"),
+  and ply_index: the ply whose resulting position best illustrates the lesson (or null).
 - closing_idea: how to end the film."""
 
 
@@ -156,7 +159,8 @@ Narrative theme: {narrative.theme}
 Hook idea: {narrative.hook_idea}  {hook_pos_evidence}
 IMPORTANT: the hook must NOT reveal which move is played at ply {hook_ply} or name its destination square.
 Closing idea: {narrative.closing_idea}
-Lessons to deliver (use these, polished for speech): {narrative.lessons}
+Lessons to deliver (use these, polished for speech, one clause per lesson, in order):
+{chr(10).join(f'- {l.text}' + (f' (illustrated at ply {l.ply_index})' if l.ply_index is not None else '') for l in narrative.lessons)}
 The video contains {challenge_count} viewer challenges; the outro should invite viewers to count how many they solved.
 
 VERIFIED HISTORICAL FACTS (the only permitted history; cite fact_id in a "history" claim for each historical statement):
@@ -174,14 +178,25 @@ in the hook (no concrete move claims). beat_id: short unique strings. Leave cue 
 
 # ------------------------------------------------------------------ chapters
 
+def _pacing_class(score: float) -> str:
+    if score >= 0.6:
+        return "CRITICAL - spend 45-80 words, consider a highlight/arrow cue"
+    if score >= 0.35:
+        return "notable - 25-45 words"
+    return "routine - one short sentence (12-22 words)"
+
+
 def chapter_user_prompt(game: GameDoc, analysis: AnalysisDoc, evidence: EvidenceDoc,
                         chapter: Chapter, variations: list[VariationLine],
                         challenges: list[Challenge], narrative: NarrativeDoc,
-                        config: ProductionConfig, word_budget: int) -> str:
+                        config: ProductionConfig, word_budget: int,
+                        importances: dict[int, float] | None = None) -> str:
+    importances = importances or {}
     sections = []
     for i in range(chapter.start_ply, chapter.end_ply + 1):
+        pacing = f"\nPACING: {_pacing_class(importances.get(i, 0.0))}" if importances else ""
         sections.append(
-            f"--- ply {i}: {ply_label(game, i)}\n{ply_table(game, analysis, i, i)}\nEVIDENCE:\n{evidence_block(evidence, i)}"
+            f"--- ply {i}: {ply_label(game, i)}{pacing}\n{ply_table(game, analysis, i, i)}\nEVIDENCE:\n{evidence_block(evidence, i)}"
         )
     plies_detail = "\n".join(sections)
     var_text = variation_block(game, variations) or "(none in this chapter)"

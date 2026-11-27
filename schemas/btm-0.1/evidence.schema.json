@@ -1,0 +1,120 @@
+{
+  "$defs": {
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "ply_index": {
+          "title": "Ply Index",
+          "type": "integer"
+        },
+        "type": {
+          "enum": [
+            "material",
+            "capture",
+            "check",
+            "mate",
+            "castle",
+            "promotion",
+            "en_passant",
+            "pin",
+            "hanging",
+            "attack",
+            "defense",
+            "open_file",
+            "rook_on_open_file",
+            "passed_pawn",
+            "isolated_pawn",
+            "doubled_pawn",
+            "development",
+            "castling_rights",
+            "king_exposure",
+            "forced_move",
+            "phase",
+            "piece_on",
+            "mate_threat",
+            "fork",
+            "skewer",
+            "discovered_attack"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "witness_squares": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Witness Squares",
+          "type": "array"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "ply_index",
+        "type",
+        "description"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "btm-0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "evidence",
+      "default": "evidence",
+      "title": "Kind",
+      "type": "string"
+    },
+    "game_id": {
+      "title": "Game Id",
+      "type": "string"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/Evidence"
+      },
+      "title": "Entries",
+      "type": "array"
+    }
+  },
+  "required": [
+    "game_id",
+    "entries"
+  ],
+  "title": "EvidenceDoc",
+  "type": "object",
+  "$id": "btm-0.1/evidence.schema.json"
+}
