@@ -1,8 +1,13 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
 .venv/
 __pycache__/
 *.pyc
 *.egg-info/
 productions/
 cache/
-.env
 .DS_Store
