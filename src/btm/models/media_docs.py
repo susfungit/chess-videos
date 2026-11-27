@@ -8,7 +8,8 @@ from pydantic import Field
 
 from btm.models.base import Artifact, StrictModel
 
-SceneType = Literal["hook", "intro", "moves", "challenge", "variation", "lessons", "outro"]
+SceneType = Literal["hook", "intro", "moves", "challenge", "variation", "lessons", "outro",
+                    "parallel", "detective", "discussion"]
 Lane = Literal["game", "variation"]
 
 EventType = Literal[
@@ -27,6 +28,14 @@ EventType = Literal[
     "show_card",       # params: title, subtitle, style ("title"|"lesson"|"outro")
     "restore_board",   # end of a variation: snap back to the game lane position
     "clear_overlays",  # remove arrows/highlights
+    # Phase 3
+    "split_start",     # params: left_label, right_label - enter Parallel Universes layout
+    "split_end",       # leave split layout; game lane continues from its true state
+    "focus_board",     # params: side ("left"|"right"|"both") - temporary enlargement
+    "rewind",          # params: to_ply, fen - detective rewind (visually distinct)
+    "heatmap",         # params: cells "e4:w2 d5:b3 ..." (square:side+attackers), color by side
+    "route",           # params: squares "g1 f3 e5", color - multi-move maneuver path
+    "speaker",         # params: name ("alex"|"sam"|"narrator") - on-screen speaker tag
 ]
 
 

@@ -163,6 +163,56 @@ class _DirectorContext:
         return self.analysis.plies[ply_index].eval_after
 
 
+def _parallel_scene(scene_id: str, beat: Beat, line, game: GameDoc,
+                    variations: VariationsDoc, config: ProductionConfig,
+                    ctx, show_eval: str, chapter: str | None):
+    """Parallel Universes: actual continuation (left, a COPY) vs the
+    alternative line (right), synchronized move-for-move, restored at the end.
+    The real game cursor never advances here - the mainline presentation
+    re-tells the actual moves afterwards with full narration."""
+    sb = _SceneBuilder(scene_id, "parallel", line.parent_fen, chapter)
+    sb.variation_id = line.variation_id
+    chip_text, _ = _VARIATION_LABELS.get(line.purpose, ("WHAT IF?", "whatif"))
+    sb.event("scene_start", label="Parallel Universes", transition="fade")
+    sb.event("split_start", left_label="GAME", right_label=chip_text)
+
+    # Right board: the beat's variation cues, in line order (as in Phase 2).
+    # Left board: the actual next plies, fired on the same clauses (synchronized).
+    actual = [game.plies[p] for p in range(line.anchor_ply,
+                                           min(line.anchor_ply + config.phase3.parallel_actual_plies,
+                                               len(game.plies)))]
+    var_cursor = 0
+    left_cursor = 0
+    for idx, clause in enumerate(beat.clauses):
+        cue = clause.cue
+        if cue is None or cue.type != "play_variation_move":
+            continue
+        anchor = EventAnchor(beat_id=beat.beat_id, clause_index=idx)
+        if var_cursor < len(line.moves):
+            mv = line.moves[var_cursor]
+            var_cursor += 1
+            sb.event("play_move", lane="variation", anchor=anchor, uci=mv.uci, san=mv.san)
+        if left_cursor < len(actual):
+            ply = actual[left_cursor]
+            left_cursor += 1
+            sb.event("play_move", lane="game", anchor=anchor, uci=ply.uci, san=ply.san,
+                     ply=ply.ply_index)
+    sb.beat_ids.append(beat.beat_id)
+
+    end_anchor = EventAnchor(beat_id=beat.beat_id,
+                             clause_index=len(beat.clauses) - 1, position="end")
+    if line.comparison_note:
+        sb.event("label", anchor=end_anchor, text=line.comparison_note, style="whatif")
+    if show_eval in ("selective", "always"):
+        sb.event("reveal_eval", anchor=end_anchor,
+                 text=f"line: {line.eval_end.display()} · game: {line.eval_mainline.display()}",
+                 wp=round(line.eval_end.white_win_prob(), 1))
+    sb.event("split_end", anchor=end_anchor)
+    sb.event("restore_board", anchor=end_anchor)
+    sb.exit_fen = line.restore_fen
+    return sb.build()
+
+
 def plan_storyboard(
     game: GameDoc,
     commentary: CommentaryDoc,
@@ -193,6 +243,7 @@ def plan_storyboard(
     cursor_fen = game.setup_fen  # mainline board position entering the next scene
     current: _SceneBuilder | None = None
     pending_question: Beat | None = None
+    pu_count = 0
 
     def flush() -> None:
         nonlocal current
@@ -283,6 +334,14 @@ def plan_storyboard(
             line = next((l for l in variations.lines if l.variation_id == beat.variation_id), None)
             if line is None:
                 raise StoryboardError(f"beat {beat.beat_id}: unknown variation {beat.variation_id}")
+            if (config.phase3.parallel_universes and line.split_screen
+                    and pu_count < config.phase3.max_parallel_universe_scenes):
+                pu_count += 1
+                scenes.append(_parallel_scene(next_id(), beat, line, game, variations,
+                                              config, ctx, show_eval,
+                                              chapter_of_ply.get(line.anchor_ply)))
+                cursor_fen = line.restore_fen
+                continue
             chip_text, chip_style = _VARIATION_LABELS.get(line.purpose, ("WHAT IF?", "whatif"))
             sb = _SceneBuilder(next_id(), "variation", line.parent_fen,
                                chapter_of_ply.get(line.anchor_ply))
@@ -346,6 +405,9 @@ def _validate(doc: StoryboardDoc, game: GameDoc, variations: VariationsDoc) -> N
     """Replay every scene's moves from its entry position; verify exits and
     that the mainline thread is continuous across scenes."""
     for scene in doc.scenes:
+        if scene.type == "parallel":
+            _validate_parallel(scene, game)
+            continue
         board = chess.Board(scene.entry_fen)
         var_board: chess.Board | None = None
         if scene.variation_id:
@@ -370,3 +432,39 @@ def _validate(doc: StoryboardDoc, game: GameDoc, variations: VariationsDoc) -> N
                 f"{scene.scene_id}: exit position mismatch\n  replay: {board.fen()}\n  stored: {scene.exit_fen}")
         if scene.type == "variation" and scene.exit_fen != scene.entry_fen:
             raise StoryboardError(f"{scene.scene_id}: variation must restore its entry position")
+
+
+def _validate_parallel(scene: Scene, game: GameDoc) -> None:
+    """Both boards replay legally from the shared entry position; the left
+    board must be exactly the actual game's continuation; the scene restores."""
+    left = chess.Board(scene.entry_fen)
+    right = chess.Board(scene.entry_fen)
+    left_plies: list[int] = []
+    for ev in scene.events:
+        if ev.type != "play_move":
+            continue
+        target = left if ev.lane == "game" else right
+        move = chess.Move.from_uci(str(ev.params["uci"]))
+        if move not in target.legal_moves:
+            raise StoryboardError(
+                f"{scene.scene_id}/{ev.event_id}: illegal {ev.lane} move on the "
+                f"{'left' if ev.lane == 'game' else 'right'} board from {target.fen()}")
+        if ev.lane == "game":
+            if "ply" not in ev.params:
+                raise StoryboardError(f"{scene.scene_id}: left-board move missing its ply reference")
+            p = int(ev.params["ply"])
+            if not 0 <= p < len(game.plies) or game.plies[p].uci != str(ev.params["uci"]):
+                raise StoryboardError(
+                    f"{scene.scene_id}: left-board move {ev.params['uci']} is not the actual "
+                    f"game move at ply {p}")
+            if game.plies[p].fen_before != target.fen():
+                raise StoryboardError(
+                    f"{scene.scene_id}: left board out of step with the actual game at ply {p}")
+            if left_plies and p != left_plies[-1] + 1:
+                raise StoryboardError(f"{scene.scene_id}: left-board plies not consecutive")
+            left_plies.append(p)
+        target.push(move)
+    if scene.exit_fen != scene.entry_fen:
+        raise StoryboardError(f"{scene.scene_id}: parallel scene must restore its entry position")
+    if not any(e.type == "split_end" for e in scene.events):
+        raise StoryboardError(f"{scene.scene_id}: missing split_end")

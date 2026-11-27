@@ -134,6 +134,9 @@ class Clause(StrictModel):
 BeatKind = Literal[
     "hook", "intro", "move", "challenge_question", "challenge_reveal",
     "variation", "lessons", "outro",
+    # Phase 3
+    "discussion",     # dual-commentator dialogue at a position (speaker alex/sam per beat)
+    "detective",      # retrospective investigation narration
 ]
 
 
@@ -144,6 +147,9 @@ class Beat(StrictModel):
     plies: list[int] = Field(default_factory=list)   # mainline plies this beat covers
     variation_id: Optional[str] = None
     challenge_id: Optional[str] = None
+    discussion_id: Optional[str] = None       # Phase 3: dialogue grouping
+    investigation_id: Optional[str] = None    # Phase 3: detective segment
+    anchor_ply: Optional[int] = None          # Phase 3: position context for ply-less beats
     speaker: str = "narrator"
     clauses: list[Clause]
     claims: list[Claim] = Field(default_factory=list)

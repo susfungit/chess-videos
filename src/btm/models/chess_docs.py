@@ -203,6 +203,8 @@ class VariationLine(StrictModel):
     eval_mainline: Score      # white pov after the actual game move, for contrast
     depth: int
     restore_fen: str          # mainline position the presentation must return to
+    split_screen: bool = False        # Phase 3: suitable for Parallel Universes
+    comparison_note: str = ""         # what to compare between the two boards
 
 
 class VariationsDoc(Artifact):

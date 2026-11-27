@@ -129,6 +129,7 @@ def select_variations(
             if len(moves) < _MIN_PLIES and not chess.Board(moves[-1].fen_after).is_game_over():
                 continue
 
+            eval_end = _end_eval(eng, parent_fen, moves)
             lines.append(
                 VariationLine(
                     variation_id=f"var_{anchor.ply_index}",
@@ -137,10 +138,15 @@ def select_variations(
                     purpose=anchor.reason,
                     label=_move_label(game, anchor.ply_index, moves[0].san),
                     moves=moves,
-                    eval_end=_end_eval(eng, parent_fen, moves),
+                    eval_end=eval_end,
                     eval_mainline=pa.played_score,
                     depth=engine_cfg.depth,
                     restore_fen=ply.fen_before,
+                    # Phase 3: a line of 2+ moves diverging from the game is a
+                    # candidate for split-screen; the Variation Explorer agent
+                    # refines this choice when enabled.
+                    split_screen=len(moves) >= 2,
+                    comparison_note=f"line {eval_end.display()} vs game {pa.played_score.display()}",
                 )
             )
     return VariationsDoc(game_id=game.game_id, lines=lines)
