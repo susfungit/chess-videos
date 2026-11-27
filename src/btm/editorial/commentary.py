@@ -245,6 +245,7 @@ def generate_commentary(
 
     report = verify_commentary(doc, game, analysis, evidence, moments, variations, facts, config, collaboration=collaboration, investigations=investigations)
     rounds = 0
+    chapters_regenerated: set[str] = set()
     while not report.ok and rounds < _MAX_REWRITE_ROUNDS:
         rounds += 1
         by_beat: dict[str, list[str]] = {}
@@ -260,6 +261,59 @@ def generate_commentary(
             # many small targeted fixes are exactly what repairs are for, and
             # the round limit still bounds the spend.)
             raise ScriptError(report, doc)
+        # Coverage gaps are chapter-level: regenerate the affected chapter(s)
+        # once, with the missing plies named explicitly.
+        covered = {p for b in doc.beats if b.kind in ("move", "challenge_reveal") for p in b.plies}
+        missing = sorted(set(range(len(game.plies))) - covered)
+        if missing:
+            fixed_any = False
+            for chapter in narrative.chapters:
+                ch_missing = [p for p in missing if chapter.start_ply <= p <= chapter.end_ply]
+                if not ch_missing or chapter.chapter_id in chapters_regenerated:
+                    continue
+                chapters_regenerated.add(chapter.chapter_id)
+                fixed_any = True
+                log(f"coverage repair: regenerating chapter {chapter.chapter_id} "
+                    f"(missing plies {ch_missing[0]}..{ch_missing[-1]})")
+                ch_vars = [l for l in variations.lines
+                           if chapter.start_ply <= l.anchor_ply <= chapter.end_ply]
+                ch_chal = [c for c in moments.challenges
+                           if chapter.start_ply <= c.ply_index <= chapter.end_ply]
+                imp_by_ply = {i.ply_index: i.score for i in moments.importances}
+                prompt = chapter_user_prompt(
+                    game, analysis, evidence, chapter, ch_vars, ch_chal, narrative,
+                    config, budgets.get(chapter.chapter_id, 200), importances=imp_by_ply)
+                prompt += ("\n\nPREVIOUS ATTEMPT FAILED COVERAGE: plies "
+                           f"{ch_missing} were never explained. Every ply "
+                           f"{chapter.start_ply}-{chapter.end_ply} MUST appear in exactly one beat.")
+                result = llm.generate(f"chapter:{chapter.chapter_id}:coverage", SYSTEM_BASE,
+                                      prompt, DraftList,
+                                      context={"game": game, "analysis": analysis,
+                                               "evidence": evidence, "chapter": chapter,
+                                               "variations": ch_vars, "challenges": ch_chal,
+                                               "narrative": narrative})
+                in_range = set(range(chapter.start_ply, chapter.end_ply + 1))
+                chal_ids = {c.challenge_id for c in ch_chal}
+                var_ids = {l.variation_id for l in ch_vars}
+
+                def _owned(b) -> bool:
+                    if b.kind == "move":
+                        return bool(b.plies) and set(b.plies) <= in_range
+                    if b.kind in ("challenge_question", "challenge_reveal"):
+                        return b.challenge_id in chal_ids
+                    if b.kind == "variation":
+                        return b.variation_id in var_ids
+                    return False
+
+                doc.beats = [b for b in doc.beats if not _owned(b)]
+                doc.beats.extend(d.to_beat() for d in result.beats)
+            if fixed_any:
+                doc.beats = _normalize(doc.beats, game, variations, evidence)
+                doc.total_words = sum(b.word_count() for b in doc.beats)
+                report = verify_commentary(doc, game, analysis, evidence, moments, variations,
+                                           facts, config, collaboration=collaboration,
+                                           investigations=investigations)
+                continue
         if not by_beat:
             break  # only doc-level failures remain; rewriting beats won't help
         log(f"verification round {rounds}: rewriting {len(by_beat)} beats "

@@ -270,9 +270,11 @@ def run_explorer(
         f"Choose up to {config.variation_count} variations that teach the most. You may "
         "keep, trim, extend or replace the automatic lines, or propose a line at a "
         "different listed branch point. Every line must be validated with "
-        "validate_variation from the branch point's position_fen (uci moves). Mark "
-        "split_screen only where seeing both boards side by side genuinely helps, and "
-        "give those a one-line comparison_note.")
+        "validate_variation from the branch point's position_fen (uci moves). "
+        "split_screen: showing the game and the line side by side is the signature "
+        "presentation - prefer it for any 'what should have been played' or 'tempting "
+        "but wrong' comparison of 2+ moves, and give those a one-line comparison_note; "
+        "reserve single-board presentation for lines that are pure forced sequences.")
     if not guard.check("explorer"):
         return variations, ExplorerDoc(game_id=game.game_id, proposals=[]), []
     try:

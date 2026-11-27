@@ -267,6 +267,13 @@ def plan_storyboard(
     current: _SceneBuilder | None = None
     pending_question: Beat | None = None
     pu_count = 0
+    # Director fallback: if Parallel Universes is enabled but no line was
+    # marked for it, promote multi-move lines (the explorer can still opt
+    # lines out by marking at least one).
+    pu_promoted: set[str] = set()
+    if (config.phase3.parallel_universes
+            and not any(l.split_screen for l in variations.lines)):
+        pu_promoted = {l.variation_id for l in variations.lines if len(l.moves) >= 2}
 
     def flush() -> None:
         nonlocal current
@@ -372,7 +379,8 @@ def plan_storyboard(
             line = next((l for l in variations.lines if l.variation_id == beat.variation_id), None)
             if line is None:
                 raise StoryboardError(f"beat {beat.beat_id}: unknown variation {beat.variation_id}")
-            if (config.phase3.parallel_universes and line.split_screen
+            if (config.phase3.parallel_universes
+                    and (line.split_screen or line.variation_id in pu_promoted)
                     and pu_count < config.phase3.max_parallel_universe_scenes):
                 pu_count += 1
                 scenes.append(_parallel_scene(next_id(), beat, line, game, variations,
@@ -456,13 +464,16 @@ def plan_storyboard(
                             break
             current._detective_prev = anchor_pos  # type: ignore[attr-defined]
         elif beat.kind == "lessons":
-            flush()
-            sb = _SceneBuilder(next_id(), "lessons", cursor_fen)
-            sb.event("scene_start", label="Lessons from the game", transition="fade")
-            sb.event("graph", mode="full")  # the complete evaluation story, now spoiler-free
+            if current is None or current.type != "lessons":
+                flush()
+                current = _SceneBuilder(next_id(), "lessons", cursor_fen)
+                current.event("scene_start", label="Lessons from the game", transition="fade")
+                current.event("graph", mode="full")  # the complete, now spoiler-free story
+                current._lesson_idx = 0  # type: ignore[attr-defined]
+            sb = current
             sb.beat_ids.append(beat.beat_id)
             lesson_positions = [l.ply_index for l in narrative.lessons]
-            spoken_idx = 0
+            spoken_idx = getattr(sb, "_lesson_idx", 0)
             for idx, clause in enumerate(beat.clauses):
                 if not clause.text.strip():
                     continue
@@ -475,7 +486,7 @@ def plan_storyboard(
                 sb.event("show_card", anchor=anchor,
                          title=f"Lesson {spoken_idx + 1}", subtitle=clause.text.strip(), style="lesson")
                 spoken_idx += 1
-            scenes.append(sb.build())
+            sb._lesson_idx = spoken_idx  # type: ignore[attr-defined]
             cursor_fen = sb.exit_fen
         elif beat.kind == "outro":
             flush()

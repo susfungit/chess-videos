@@ -254,6 +254,9 @@ OUTPUT RULES:
 - WORD DISCIPLINE (strict): a routine move beat is 12-25 words; an important move 35-60; only the single
   most critical moment of the chapter may reach 90. Challenges: question 25-40 words, reveal 50-90.
   Variations: 50-90 words. Exceeding the chapter budget is a verification failure - count as you write.
+- COVERAGE IS ABSOLUTE: every ply of this chapter appears in exactly one beat. A long forced
+  sequence (perpetual-style checks, forced recaptures) may be compressed ONLY into consecutive
+  two-ply beats with one short sentence each ("check", "and again") - never by skipping plies.
 {challenge_rule}{var_rule}
 - beat_id: short unique strings (renumbered later). speaker: "narrator"."""
 

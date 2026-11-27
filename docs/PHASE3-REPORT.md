@@ -192,13 +192,28 @@ feature-flag defaults, voice mapping. End-to-end fake-provider production
 1 detective; quality gate READY; 0.00 s drift; frame inspection confirmed the
 split layout, commentator arrows, speaker tags and prefixed subtitles.
 
-Final: **75 passed, 1 skipped** across the complete suite (Phases 1-3).
+Final: **75 passed, 1 skipped** across the complete suite (Phases 1-3), plus two READY demonstration films produced end-to-end on the real providers.
+
+## Demonstration videos (Step 22, user-approved)
+
+| Film | Result | Signature content |
+|---|---|---|
+| Opera Game (`productions/opera-phase3/`) | READY, 10.4 min, 0.00 s drift, 25/25 scene boards verified, 100 % coverage | 2 Alex/Sam discussions (plies 24, 30), Chess Detective at ply 11, 3 categorized challenges, eval timeline, dual voices; Parallel Universes scenes added in the final re-render via the Director promotion rule |
+| Byrne-Fischer 1956 (`productions/byrne-fischer-phase3/`) | READY, 12.2 min, 0.00 s drift, 22/22 verified, 100 % of 82 moves, loudness -16.3 LUFS / -1.0 dBTP | Discussion at ply 33 (17...Be6!!) where Alex challenged Sam's evaluation WITH TOOL EVIDENCE (extended the line, exposed a mid-exchange snapshot, reported the unexplained gap honestly); Detective independently identified 11.Bg5 (ply 20) as immediate cause, confidence low; coverage repair regenerated one chapter for the 20-ply forced sequence at $0.10 |
+
+Real-run hardening that came out of the demos: lean generation schemas (the
+API rejects over-complex response schemas), chapter-level coverage repair,
+provider-error tolerance in collaboration loops, agent-stage receipts (no
+re-billing), Director split-screen promotion when the explorer marks nothing,
+loudnorm TP headroom for AAC overshoot.
 
 ## Costs
 
-Implementation + local testing: $0.00 (fake providers, cached artifacts).
-Demonstration videos require approval (Step 23): estimates in the demo section
-of the final report update.
+Implementation + local testing: **$0.00** (fake providers, cached artifacts).
+Demonstrations: Opera $0.96 (agents $0.51 + script $0.45) + Byrne-Fischer
+$1.33 (agents $0.62 + script $0.71 incl. one failed coverage attempt) =
+**$2.29**, inside the approved ~$2-2.5 estimate and the per-run $2 caps.
+Project lifetime API total: **≈ $6.52**.
 
 ## Known limitations
 

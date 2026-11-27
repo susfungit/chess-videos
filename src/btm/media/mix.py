@@ -83,9 +83,11 @@ def build_mix(timeline: TimelineDoc, run_dir: Path, out_path: Path) -> Path:
 
 def _loudnorm(src: Path, dst: Path) -> None:
     """Two-pass loudnorm to -16 LUFS integrated, -1.0 dBTP."""
+    # TP target -1.5 leaves headroom so the DELIVERED true peak stays <= -1.0
+    # after AAC encoding (codecs can add up to ~0.5 dB of overshoot).
     measure = subprocess.run(
         ["ffmpeg", "-hide_banner", "-i", str(src), "-af",
-         "loudnorm=I=-16:TP=-1.0:LRA=11:print_format=json", "-f", "null", "-"],
+         "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
         capture_output=True, text=True,
     )
     stats = None
@@ -95,11 +97,11 @@ def _loudnorm(src: Path, dst: Path) -> None:
     except json.JSONDecodeError:
         pass
     if stats:
-        af = ("loudnorm=I=-16:TP=-1.0:LRA=11:linear=true"
+        af = ("loudnorm=I=-16:TP=-1.5:LRA=11:linear=true"
               f":measured_I={stats['input_i']}:measured_TP={stats['input_tp']}"
               f":measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}")
     else:
-        af = "loudnorm=I=-16:TP=-1.0:LRA=11"
+        af = "loudnorm=I=-16:TP=-1.5:LRA=11"
     result = subprocess.run(
         ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src),
          "-af", af, "-ar", str(SAMPLE_RATE), "-sample_fmt", "s16", str(dst)],
